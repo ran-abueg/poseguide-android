@@ -24,8 +24,14 @@ The first build needs an internet connection. Output is in app/build/outputs/apk
 
 Pose.kt defines guide geometry and compares limb direction and joint displacement in preview coordinates. Tracker.kt analyzes cropped, upright frames on a worker thread and maps mirrored landmarks. MainActivity.kt draws the silhouettes separately from the camera output.
 
-The bundled [Pose Landmarker Lite model](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) comes from [Google MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker). Pose illustrations are drawn procedurally from original coordinates.
+The bundled [Pose Landmarker Lite model](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) comes from [Google MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker). The six generated mannequin illustrations use manually annotated joints. The generated garden scene is used only by the screenshot test.
 
 ## Device checks before release
 
-Verify front and rear framing, mirrored directions, permission denial, background/resume, timer cancellation, low light, gallery output and airplane mode. Scores are approximate and need calibration across body types and devices. Only one front-facing subject is supported. Debug builds are for testing.
+Verify front and rear framing, mirrored directions, permission denial, background/resume, timer cancellation, low light, gallery output and airplane mode. Scores are approximate and need calibration across body types and devices. Only one subject is supported. Occlusion in seated and folded poses can affect tracking. Debug builds are for testing.
+
+## Screenshots
+
+Android UI test renders. The Rail Lean example uses a simulated camera background.
+
+<img src="docs/Library.png" width="300" alt="Pose library"> <img src="docs/RailLean.png" width="300" alt="Rail Lean with a simulated background">

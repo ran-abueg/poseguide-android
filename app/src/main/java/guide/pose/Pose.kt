@@ -7,21 +7,31 @@ data class Point(val x: Float, val y: Float) {
     val length get() = hypot(x,y)
 }
 
-// Coordinates in a 75 x 100 portrait frame, ordered from screen left to right.
-data class Pose(val name: String, val tip: String, val joints: List<Point>)
-fun pose(name: String, tip: String, vararg xy: Int) = Pose(name,tip,
-    listOf(Point(28f,29f),Point(47f,29f)) +
-    xy.toList().chunked(2).map { Point(it[0].toFloat(),it[1].toFloat()) }.let {
-        it.take(4)+listOf(Point(31f,53f),Point(44f,53f))+it.drop(4)
-    })
+// Source rectangles and anatomical landmarks share the original artwork's pixel grid.
+// The camera fits each crop between 13% and 95% of the preview height.
+data class Pose(val name: String, val tip: String, val left:Int, val top:Int,
+                val width:Int, val height:Int, val joints: List<Point>)
+private fun pose(name:String, tip:String, left:Int, top:Int, right:Int, bottom:Int, vararg xy:Int):Pose {
+    val scale = 82f/(bottom-top)
+    val joints=xy.toList().chunked(2).map { (x,y) ->
+        Point(37.5f+(x-(left+right)/2f)*scale,13+(y-top)*scale)
+    }
+    return Pose(name,tip,left,top,right-left,bottom-top,joints)
+}
 
 val poses = listOf(
-    pose("Open air","Spread both arms and relax your hands",16,34,59,34,5,36,70,36,33,72,41,72,40,91,35,90),
-    pose("Side line","Rest one hand on your hip",18,39,49,42,30,50,48,55,28,71,44,72,34,90,48,91),
-    pose("Sunrise","Reach up in a wide V",19,19,56,19,11,8,64,8,29,72,46,72,26,91,49,91),
-    pose("Easy stance","Relax your arms and widen your stance",25,42,50,42,26,55,49,55,28,72,47,72,23,91,52,91),
-    pose("Frame","Point both elbows out, hands at your waist",18,39,57,39,30,49,45,49,31,72,44,72,29,91,46,91),
-    pose("Wave","Lift one hand beside your head",26,42,60,28,27,55,60,14,31,72,45,72,30,91,52,91)
+    pose("Soft Lean","Sit sideways and cross one knee",19,50,435,600,
+        147,183,242,189,132,275,268,274,99,371,288,280,175,347,217,353,304,309,288,357,368,461,306,532),
+    pose("Rail Lean","Rest both hands on a rail and cross your ankles",438,1,812,607,
+        566,109,670,109,546,192,700,194,506,261,743,261,602,252,663,252,645,381,633,381,686,543,611,543),
+    pose("Cozy Cross","Fold your arms and shift your weight",945,1,1185,607,
+        991,113,1091,110,993,169,1100,168,1092,149,1007,147,993,254,1052,250,1001,377,1084,376,1010,546,1141,546),
+    pose("Strong Stance","Rest both hands on your hips",65,611,372,1248,
+        151,741,284,742,99,807,339,806,148,874,290,872,183,908,253,908,163,1035,273,1034,128,1191,303,1192),
+    pose("Neck Tilt","Touch your neck and soften one knee",489,610,738,1248,
+        561,737,678,747,551,757,698,832,604,703,709,922,588,901,649,901,566,1036,657,1037,540,1188,660,1190),
+    pose("Easy Stride","Step forward with relaxed shoulders",917,608,1151,1249,
+        973,742,1096,746,948,832,1114,836,943,901,1125,924,1001,900,1069,904,1001,1025,1047,1015,1009,1156,1035,1190)
 )
 val links = listOf(0 to 2,1 to 3,2 to 4,3 to 5,6 to 8,7 to 9,8 to 10,9 to 11)
 data class Feedback(val score: Int?, val hint: String)

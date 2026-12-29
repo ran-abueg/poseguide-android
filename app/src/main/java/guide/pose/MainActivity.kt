@@ -21,7 +21,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
-import androidx.compose.ui.geometry.*
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
@@ -48,7 +49,7 @@ class MainActivity : ComponentActivity() {
                 else Toast.makeText(this,"Allow camera access in Settings to take photos",Toast.LENGTH_LONG).show()
             }
             MaterialTheme(colorScheme=darkColorScheme(primary=peach,background=ink,onBackground=paper)) {
-                Surface(Modifier.fillMaxSize(),color=ink,contentColor=paper) {
+                Surface(Modifier.fillMaxSize(),color=if(selected==null) Color(0xfffffbf8) else ink,contentColor=paper) {
                     Box(Modifier.safeDrawingPadding()) {
                         val pose = selected
                         if (pose==null) Library {
@@ -64,73 +65,83 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun Guide(pose: Pose, color: Color, modifier: Modifier) {
+fun Guide(pose: Pose, modifier: Modifier, camera:Boolean=false) {
+    val sheet=ImageBitmap.imageResource(R.drawable.mannequins)
     Canvas(modifier) {
-        val s = size.height/100
-        val pts = pose.joints.map { Offset((it.x-37.5f)*s+size.width/2,it.y*s) }
-        fun limb(a: Offset,b: Offset,w: Float,v: Float) {
-            val d = b-a
-            val n = Offset(-d.y,d.x)*(s/d.getDistance())
-            drawPath(Path().apply {
-                val corners=listOf(a+n*w,b+n*v,b-n*v,a-n*w)
-                moveTo(corners[0].x,corners[0].y)
-                corners.drop(1).forEach { lineTo(it.x,it.y) }
-                close()
-            },color)
-            drawCircle(color,w*s,a)
-            drawCircle(color,v*s,b)
-        }
-        val mid=size.width/2
-        drawOval(color,Offset(mid-5*s,12*s),Size(10*s,13*s))
-        limb(Offset(mid,21*s),Offset(mid,30*s),2.5f,3f)
-        limb(Offset(mid,32*s),Offset(mid,51*s),9.7f,8.5f)
-        limb(pts[0],pts[1],3.4f,3.4f)
-        links.forEach { (a,b) ->
-            when(a) {
-                0,1 -> limb(pts[a],pts[b],3.3f,2.1f)
-                2,3 -> limb(pts[a],pts[b],2.1f,1.4f)
-                6,7 -> limb(pts[a],pts[b],4.6f,2.9f)
-                else -> limb(pts[a],pts[b],2.9f,1.7f)
-            }
-        }
-        for (i in 4..5) limb(pts[i],pts[i]+(pts[i]-pts[i-2])*.25f,1.5f,1.2f)
-        for (i in 10..11) limb(pts[i],pts[i]+Offset(if(i==10) -3*s else 3*s,2*s),1.7f,1.8f)
+        val scale=if(camera) size.height*.82f/pose.height
+            else minOf(size.width/pose.width,size.height/pose.height)
+        val width=(pose.width*scale).toInt()
+        val height=(pose.height*scale).toInt()
+        drawImage(sheet,IntOffset(pose.left,pose.top),IntSize(pose.width,pose.height),
+            IntOffset(((size.width-width)/2).toInt(),if(camera) (size.height*.13f).toInt() else ((size.height-height)/2).toInt()),
+            IntSize(width,height),filterQuality=FilterQuality.Medium)
     }
 }
 
 @Composable
 fun Library(select: (Pose)->Unit) {
+    val prefs=LocalContext.current.getSharedPreferences("library",0)
+    var saved by remember { mutableStateOf(prefs.getStringSet("saved",emptySet()).orEmpty().toSet()) }
     var filter by remember { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Text("POSEGUIDE    /    01",color=peach,letterSpacing=3.sp,fontSize=12.sp)
-        Text("Find your pose",fontFamily=FontFamily.Serif,fontSize=36.sp,modifier=Modifier.padding(vertical=12.dp))
-        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            listOf("All","Female","Male").forEachIndexed { i,label ->
-                FilterChip(filter==i,{filter=i},{Text(label)})
+    val rose=Color(0xff873e51)
+    val cream=Color(0xfffffbf8)
+    val items=poses.indices.filter { when(filter) {
+        1 -> poses[it].name in saved
+        2 -> it<3
+        3 -> it>=3
+        else -> true
+    } }
+    Column(Modifier.fillMaxSize().background(cream).padding(horizontal=14.dp)) {
+        Text("PoseGuide",fontFamily=FontFamily.Serif,fontSize=31.sp,color=ink,
+            modifier=Modifier.align(Alignment.CenterHorizontally).padding(top=18.dp,bottom=14.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf("All  ${poses.size}","Favorites  ${saved.size}","Female","Male").forEachIndexed { i,label ->
+                Box(Modifier.heightIn(min=48.dp).clickable { filter=i }.padding(vertical=4.dp)
+                    .clip(CircleShape).background(if(filter==i) rose else Color(0xfff5ede9))
+                    .padding(horizontal=14.dp,vertical=10.dp),contentAlignment=Alignment.Center) {
+                    Text(label,color=if(filter==i) Color.White else ink,fontSize=14.sp,fontWeight=FontWeight.Medium)
+                }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        val palette=listOf(peach,Color(0xffcdc4f6),mint,Color(0xfff6d792),Color(0xffb0d7ee),Color(0xfff5b6c7))
-        poses.indices.filter { filter==0 || it/3==filter-1 }.chunked(2).forEach { row ->
-            Row(Modifier.padding(bottom=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                row.forEach { i ->
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(palette[i])
-                        .clickable { select(poses[i]) }.padding(12.dp)) {
-                        Text("0${i+1}   /   "+if(i<3)"FEMALE" else "MALE",color=ink,fontSize=10.sp,letterSpacing=1.sp)
-                        Guide(poses[i],ink,Modifier.fillMaxWidth().aspectRatio(.85f))
-                        Text(poses[i].name,color=ink,fontSize=18.sp,fontWeight=FontWeight.Medium)
+        Spacer(Modifier.height(10.dp))
+        if(items.isEmpty()) Text("Tap a heart to save a pose here.",color=rose,modifier=Modifier.padding(20.dp))
+        key(filter) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                items.chunked(2).forEach { row ->
+                    Row(Modifier.padding(bottom=10.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        row.forEach { i ->
+                            val pose=poses[i]
+                            val favorite=pose.name in saved
+                            Box(Modifier.weight(1f).aspectRatio(.72f).clip(RoundedCornerShape(22.dp))
+                                .background(Brush.verticalGradient(listOf(Color(0xfffbf0eb),Color(0xffefdadc))))
+                                .clickable { select(pose) }) {
+                                Guide(pose,Modifier.fillMaxSize().padding(start=8.dp,end=8.dp,top=14.dp,bottom=32.dp))
+                                IconButton({
+                                    saved=if(favorite) saved-pose.name else saved+pose.name
+                                    prefs.edit().putStringSet("saved",saved).apply()
+                                },Modifier.align(Alignment.TopEnd).semantics {
+                                    contentDescription=if(favorite) "Remove from favorites" else "Add to favorites"
+                                }) {
+                                    Box(Modifier.size(32.dp).background(Color.White.copy(.92f),CircleShape),contentAlignment=Alignment.Center) {
+                                        Text(if(favorite)"♥" else "♡",fontSize=21.sp,color=if(favorite)rose else ink)
+                                    }
+                                }
+                                Text(pose.name,color=ink,fontSize=16.sp,fontWeight=FontWeight.SemiBold,
+                                    modifier=Modifier.align(Alignment.BottomStart).padding(start=14.dp,bottom=10.dp))
+                            }
+                        }
+                        if(row.size==1) Spacer(Modifier.weight(1f))
                     }
                 }
-                if(row.size==1) Spacer(Modifier.weight(1f))
             }
         }
     }
 }
 
 @Composable
-fun CameraScreen(activity: MainActivity, pose: Pose, back: ()->Unit) {
+fun CameraScreen(activity: MainActivity, pose: Pose, sample: ImageBitmap? = null, back: ()->Unit) {
     var front by remember { mutableStateOf(true) }
-    var opacity by remember { mutableFloatStateOf(.43f) }
+    var opacity by remember { mutableFloatStateOf(.58f) }
     var timer by remember { mutableIntStateOf(0) }
     var count by remember { mutableIntStateOf(-1) }
     var saving by remember { mutableStateOf(false) }
@@ -143,11 +154,11 @@ fun CameraScreen(activity: MainActivity, pose: Pose, back: ()->Unit) {
     val preview = remember(front) { PreviewView(activity).apply {
         implementationMode=PreviewView.ImplementationMode.COMPATIBLE
     } }
-    var feedback by remember(front) { mutableStateOf(Feedback(null,"Step into the outline")) }
+    var feedback by remember(front) { mutableStateOf(Feedback(null,"Line up with the guide")) }
     var ready by remember(front) { mutableStateOf(false) }
     var failed by remember(front) { mutableStateOf(false) }
     fun toast(message:String) = Toast.makeText(activity,message,Toast.LENGTH_SHORT).show()
-    DisposableEffect(camera) {
+    if (sample==null) DisposableEffect(camera) {
         val worker=Executors.newSingleThreadExecutor()
         var active=true
         val tracker=Tracker(activity.applicationContext,pose,front) { result ->
@@ -239,9 +250,9 @@ fun CameraScreen(activity: MainActivity, pose: Pose, back: ()->Unit) {
         }
         Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
             Box(Modifier.aspectRatio(.75f).clip(RoundedCornerShape(28.dp)).background(Color.Black)) {
-                key(front) { AndroidView({preview},Modifier.fillMaxSize()) }
-                val match=(feedback.score ?: 0)>=90
-                Guide(pose,if(match) mint else Color.White,Modifier.fillMaxSize().alpha(opacity))
+                if (sample!=null) Image(sample,null,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+                else key(front) { AndroidView({preview},Modifier.fillMaxSize()) }
+                Guide(pose,Modifier.fillMaxSize().alpha(opacity),camera=true)
                 Text(if(failed)"Camera unavailable · try Flip" else pose.tip,
                     Modifier.align(Alignment.TopCenter).padding(8.dp).background(Color.Black.copy(.68f),CircleShape)
                         .padding(horizontal=14.dp,vertical=6.dp),fontSize=13.sp)
