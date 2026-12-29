@@ -9,11 +9,11 @@ import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 
-class Tracker(val context: Context, val pose: Pose, val front: Boolean,
-              val report: (Feedback)->Unit): ImageAnalysis.Analyzer {
+class Tracker(val context: Context, val front: Boolean,
+              val report: (List<Point?>?)->Unit): ImageAnalysis.Analyzer {
     private var detector: PoseLandmarker? = null
     private var disabled = false
-    private var previous = emptyList<Point>()
+    private var previous = emptyList<Point?>()
 
     override fun analyze(frame: ImageProxy) {
         try {
@@ -29,22 +29,23 @@ class Tracker(val context: Context, val pose: Pose, val front: Boolean,
             val body = try { model.detect(image).landmarks().firstOrNull() } finally { image.close() }
             val indices = if (front) listOf(11,12,13,14,15,16,23,24,25,26,27,28)
                 else listOf(12,11,14,13,16,15,24,23,26,25,28,27)
-            val points = indices.mapNotNull { i ->
-                val joint = body?.get(i) ?: return@mapNotNull null
+            val points = indices.map { i ->
+                val joint = body?.get(i) ?: return@map null
                 if (joint.visibility().orElse(0f)<.45f || joint.x() !in 0f..1f || joint.y() !in 0f..1f) null
                 else Point((if (front) 1-joint.x() else joint.x())*75,joint.y()*100)
             }
-            previous = if (points.size!=12) emptyList() else points.mapIndexed { i,p ->
+            previous = points.mapIndexed { i,p ->
+                if (p==null) return@mapIndexed null
                 val old = previous.getOrNull(i) ?: p
                 Point(.6f*p.x+.4f*old.x,.6f*p.y+.4f*old.y)
             }
-            report(compare(pose.joints,previous))
+            report(previous)
         } catch (e: Exception) {
             disabled = true
-            report(Feedback(null,"Tracking unavailable · line up manually"))
+            report(null)
         } catch (e: LinkageError) {
             disabled = true
-            report(Feedback(null,"Manual guide only on this phone"))
+            report(null)
         } finally { frame.close() }
     }
     fun close() { detector?.close() }
