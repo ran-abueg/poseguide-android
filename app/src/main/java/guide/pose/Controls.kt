@@ -31,6 +31,9 @@ fun flashModes(front:Boolean,hardware:Boolean)=when {
 }
 
 enum class Glyph(val path:String) {
+    Lock("M7 10 V7 A5 5 0 0 1 17 7 V10 M5 10 H19 V21 H5 Z M12 14 V17"),
+    Unlock("M7 10 V7 A5 5 0 0 1 17 7 M5 10 H19 V21 H5 Z M12 14 V17"),
+    Reset("M4 10 A8.5 8.5 0 1 1 6 18 M4 4 V10 H10"),
     Bolt("M14 2 L4 14 H11 L10 22 L20 10 H13 Z"),
     Timer("M9 2 H15 M12 2 V5 M19 7 L21 5 M12 9 V14 L15 16 M12 5 A8.5 8.5 0 1 1 11.99 5"),
     Mirror("M12 2 V22 M8 5 L2 18 H8 Z M16 5 L22 18 H16 Z"),

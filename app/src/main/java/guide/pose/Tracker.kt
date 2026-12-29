@@ -32,7 +32,7 @@ class Tracker(val context: Context, val front: Boolean,
             val points = indices.map { i ->
                 val joint = body?.get(i) ?: return@map null
                 if (joint.visibility().orElse(0f)<.45f || joint.x() !in 0f..1f || joint.y() !in 0f..1f) null
-                else Point((if (front) 1-joint.x() else joint.x())*75,joint.y()*100)
+                else Point(if (front) 1-joint.x() else joint.x(),joint.y())
             }
             previous = points.mapIndexed { i,p ->
                 if (p==null) return@mapIndexed null

@@ -48,6 +48,7 @@ class ScreenTest {
         }
         filtered(CollectionType.Male,Style.Sitting)
         filtered(CollectionType.Female,Style.Leaning)
+        val framing=Framing(activity)
         val sample = javaClass.getResourceAsStream("/garden.png")!!.use {
             android.graphics.BitmapFactory.decodeStream(it).asImageBitmap()
         }
@@ -55,12 +56,32 @@ class ScreenTest {
             MaterialTheme(colorScheme=darkColorScheme(primary=yellow,background=night,onBackground=paper)) {
                 Surface(Modifier.fillMaxSize(),color=night,contentColor=paper) {
                     Box(Modifier.safeDrawingPadding()) {
-                        CameraScreen(activity,poses.single { it.name=="Rail Lean" },sample,poses.map { it.name },{},library) {}
+                        CameraScreen(activity,poses.single { it.name=="Rail Lean" },sample,poses.map { it.name },{},library,framing) {}
                     }
                 }
             }
         }
         capture("RailLean")
+        framing.select(GridLines.Thirds)
+        framing.open=true
+        capture("Framing")
+        framing.open=false
+        framing.select(PhotoRatio.Square)
+        framing.select(GridLines.Golden)
+        framing.placement=Placement(.37f,.60f,.76f)
+        framing.toggleTip()
+        capture("Square")
+        val restored=Framing(activity)
+        check(!restored.showTip && restored.grid==GridLines.Golden && restored.ratio==PhotoRatio.Square)
+        framing.placement=Placement()
+        framing.select(GridLines.Thirds)
+        framing.select(PhotoRatio.Tall)
+        capture("Tall")
+        framing.select(PhotoRatio.Full)
+        capture("Full")
+        framing.toggleTip()
+        framing.select(PhotoRatio.Wide)
+        capture("Wide")
         for(p in poses.sortedBy { it.sheet }) {
             val frame=Artwork.decode(activity.resources,p).asAndroidBitmap()
             val opaque=(0 until frame.width step 10).sumOf { x ->

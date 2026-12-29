@@ -1,0 +1,74 @@
+package guide.pose
+
+import android.content.Context
+import androidx.compose.runtime.*
+import kotlin.math.min
+
+enum class PhotoRatio(val title:String,val shortName:String=title) {
+    Square("1:1"), Portrait("3:4"), Tall("9:16"), Full("Full"), Wide("Widescreen","16:9");
+
+    fun aspect(screen:Float) = when(this) {
+        Square -> 1f
+        Portrait -> .75f
+        Tall -> 9f/16
+        Full -> screen
+        Wide -> 16f/9
+    }
+}
+
+enum class GridLines(val title:String,val fraction:Float) {
+    Off("Off",0f), Thirds("Rule of thirds",1f/3), Golden("Golden ratio",.38196602f)
+}
+
+class Framing(context:Context) {
+    private val prefs=context.getSharedPreferences("framing",Context.MODE_PRIVATE)
+    var ratio by mutableStateOf(PhotoRatio.entries.find { it.name==prefs.getString("ratio",null) } ?: PhotoRatio.Portrait)
+        private set
+    var grid by mutableStateOf(GridLines.entries.find { it.name==prefs.getString("grid",null) } ?: GridLines.Off)
+        private set
+    var showTip by mutableStateOf(prefs.getBoolean("showTip",true))
+        private set
+    fun toggleTip() {
+        showTip=!showTip
+        prefs.edit().putBoolean("showTip",showTip).apply()
+    }
+
+    var open by mutableStateOf(false)
+    var locked by mutableStateOf(false)
+    var placement by mutableStateOf(Placement())
+
+    fun select(value:PhotoRatio) {
+        ratio=value
+        prefs.edit().putString("ratio",value.name).apply()
+    }
+    fun select(value:GridLines) {
+        grid=value
+        prefs.edit().putString("grid",value.name).apply()
+    }
+}
+
+// Positions and gesture pivots are fractions of the active CameraX viewport.
+data class Placement(val x:Float=.5f,val y:Float=.54f,val zoom:Float=1f) {
+    fun transform(pivot:Point,pan:Point,scale:Float):Placement {
+        val next=(zoom*scale).coerceIn(.3f,2.5f)
+        fun move(center:Float,anchor:Float,delta:Float)=
+            (anchor+(center-anchor)*(next/zoom)+delta).coerceIn(0f,1f)
+        return Placement(move(x,pivot.x,pan.x),move(y,pivot.y,pan.y),next)
+    }
+}
+
+// Canvas and tracking use inverse mappings. The catalog uses 75 x 100 units;
+// scale both axes equally in physical pixels, even for a landscape crop.
+class GuideFrame(pose:Pose, val aspect:Float, val placement:Placement) {
+    val factor=min(.8f/pose.height,.90f*aspect/pose.width)*placement.zoom
+    private val unit=factor/pose.scale
+
+    fun project(p:Point)=Point(placement.x+(p.x-37.5f)*unit/aspect,placement.y+(p.y-54f)*unit)
+    fun reference(p:Point)=Point(37.5f+(p.x-placement.x)*aspect/unit,54f+(p.y-placement.y)/unit)
+
+    fun match(target:List<Point>,observed:List<Point?>):Feedback {
+        if(target.any { val pt=project(it); pt.x !in 0f..1f || pt.y !in 0f..1f })
+            return Feedback(null,"Fit the full guide in frame for matching")
+        return compare(target,observed.map { it?.let(::reference) })
+    }
+}

@@ -1,0 +1,39 @@
+package guide.pose
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class FramingTest {
+    @Test fun presetsAndGrids() {
+        assertEquals(listOf(1f,.75f,.5625f,.46f,16f/9),PhotoRatio.entries.map { it.aspect(.46f) })
+        assertEquals(1f/3,GridLines.Thirds.fraction,1e-6f)
+        assertEquals(.618034f,1-GridLines.Golden.fraction,1e-6f)
+    }
+    @Test fun resizePivotsAtFingersAndPansInFrameCoordinates() {
+        val p=Placement().transform(Point(.2f,.4f),Point(.05f,-.1f),1.5f)
+        assertEquals(.70f,p.x,1e-5f)
+        assertEquals(.51f,p.y,1e-5f)
+        assertEquals(1.5f,p.zoom,1e-5f)
+        assertEquals(.3f,p.transform(Point(0f,0f),Point(0f,0f),0f).zoom,1e-5f)
+    }
+    @Test fun trackerFollowsGuideForAllPoses() {
+        for(p in poses) for(r in PhotoRatio.entries) for(mirror in listOf(false,true)) {
+            val target=p.target(mirror)
+            for(position in listOf(Placement(),Placement(.63f,.36f,.69f))) {
+                val frame=GuideFrame(p,r.aspect(.46f),position)
+                val observed=target.map(frame::project)
+                assertEquals("${p.name} $r $position",100,frame.match(target,observed).score)
+                assertTrue(observed.all { it.x in 0f..1f && it.y in 0f..1f })
+                if(position.x!=.5f) {
+                    val original=GuideFrame(p,frame.aspect,Placement())
+                    assertTrue((frame.match(target,target.map(original::project)).score ?: 0)<90)
+                }
+            }
+        }
+    }
+    @Test fun outOfFrameNeverTriggersAuto() {
+        val target=poses.first().target(false)
+        val frame=GuideFrame(poses.first(),1f,Placement(0f,0f,2f))
+        assertNull(frame.match(target,target.map(frame::project)).score)
+    }
+}

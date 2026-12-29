@@ -33,16 +33,16 @@ private val matte=ColorFilter.colorMatrix(ColorMatrix().apply {
 })
 
 @Composable
-fun Guide(pose:Pose,modifier:Modifier,camera:Boolean=false,mirror:Boolean=false) {
+fun Guide(pose:Pose,modifier:Modifier,frame:GuideFrame?=null,mirror:Boolean=false) {
     val res=LocalContext.current.resources
     val image=remember(pose.name) { Artwork.decode(res,pose) }
     Canvas(modifier) {
-        val factor=if(camera) size.height*pose.scale/100 else minOf(size.width/pose.width,size.height/pose.height)
+        val factor=if(frame!=null) size.height*frame.factor else minOf(size.width/pose.width,size.height/pose.height)
         val width=(pose.width*factor).toInt()
         val height=(pose.height*factor).toInt()
-        val centerY=if(camera) .54f else .5f
-        scale(if(mirror) -1f else 1f,1f) {
-            drawImage(image,dstOffset=IntOffset(((size.width-width)/2).toInt(),(size.height*centerY-height/2f).toInt()),
+        val pivot=androidx.compose.ui.geometry.Offset(size.width*(frame?.placement?.x ?: .5f),size.height*(frame?.placement?.y ?: .5f))
+        scale(if(mirror) -1f else 1f,1f,pivot) {
+            drawImage(image,dstOffset=IntOffset((pivot.x-width/2f).toInt(),(pivot.y-height/2f).toInt()),
                 dstSize=IntSize(width,height),colorFilter=matte,filterQuality=FilterQuality.Medium)
         }
     }

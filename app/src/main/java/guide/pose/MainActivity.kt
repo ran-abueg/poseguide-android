@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -36,7 +37,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.ui.text.style.TextAlign
 
 val ink = Color(0xff111217)
 val paper = Color(0xfff7f8fb)
@@ -92,7 +92,17 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
-                 sequence:List<String>, change:(String)->Unit, library:LibraryState, back:()->Unit) {
+                 sequence:List<String>, change:(String)->Unit, library:LibraryState,
+                 framing:Framing=remember { Framing(activity) }, back:()->Unit) {
+    val metrics=activity.resources.displayMetrics
+    val screenAspect=minOf(metrics.widthPixels,metrics.heightPixels).toFloat()/maxOf(metrics.widthPixels,metrics.heightPixels)
+    val aspect=framing.ratio.aspect(screenAspect)
+    val frame by rememberUpdatedState(remember(pose,aspect,framing.placement) {
+        GuideFrame(pose,aspect,framing.placement)
+    })
+    var touching by remember { mutableStateOf(false) }
+    val editing=framing.open || touching
+    val paused by rememberUpdatedState(editing)
     var mirror by rememberSaveable { mutableStateOf(false) }
     val target by rememberUpdatedState(remember(pose,mirror) { pose.target(mirror) })
     var front by remember { mutableStateOf(true) }
@@ -104,42 +114,46 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
     var lastMatch by remember { mutableLongStateOf(0L) }
     val busy = count>=0 || saving
     fun leave() {
-        if(count>=0) { count=-1; automatic=false }
+        if(framing.open) framing.open=false
+        else if(count>=0) { count=-1; automatic=false }
         else if(!saving) back()
     }
     BackHandler { leave() }
     val main = ContextCompat.getMainExecutor(activity)
-    val camera = remember(front) { LifecycleCameraController(activity) }
-    val preview = remember(front) { PreviewView(activity).apply {
+    // FILL_CENTER gives PreviewView, ImageCapture and ImageAnalysis a shared
+    // CameraX ViewPort. Rebind even between ratios using the same sensor mode.
+    val camera = remember(front,aspect) { LifecycleCameraController(activity) }
+    val preview = remember(camera) { PreviewView(activity).apply {
         implementationMode=PreviewView.ImplementationMode.COMPATIBLE
+        scaleType=PreviewView.ScaleType.FILL_CENTER
         setScreenFlashWindow(activity.window)
     } }
-    var feedback by remember(front) { mutableStateOf(Feedback(null,"Line up with the guide")) }
-    var ready by remember(front) { mutableStateOf(sample!=null) }
-    var hardware by remember(front) { mutableStateOf(false) }
+    var feedback by remember(camera) { mutableStateOf(Feedback(null,"Line up with the guide")) }
+    var ready by remember(camera) { mutableStateOf(sample!=null) }
+    var hardware by remember(camera) { mutableStateOf(false) }
     var flash by remember(front) { mutableStateOf(Flash.Off) }
     val modes=flashModes(front,hardware)
-    var zoom by remember(front) { mutableFloatStateOf(1f) }
-    var maxZoom by remember(front) { mutableFloatStateOf(if(sample==null) 1f else 3f) }
-    var minZoom by remember(front) { mutableFloatStateOf(1f) }
-    var tracking by remember(front) { mutableStateOf(true) }
-    LaunchedEffect(pose,mirror,front) {
+    var zoom by remember(camera) { mutableFloatStateOf(1f) }
+    var maxZoom by remember(camera) { mutableFloatStateOf(if(sample==null) 1f else 3f) }
+    var minZoom by remember(camera) { mutableFloatStateOf(1f) }
+    var tracking by remember(camera) { mutableStateOf(true) }
+    LaunchedEffect(pose,mirror,front,aspect,framing.placement,editing) {
         lastMatch=0L
         feedback=Feedback(null,if(tracking) "Line up with the guide" else "Line up manually")
     }
-    var failed by remember(front) { mutableStateOf(false) }
+    var failed by remember(camera) { mutableStateOf(false) }
     fun toast(message:String) = Toast.makeText(activity,message,Toast.LENGTH_SHORT).show()
     if (sample==null) DisposableEffect(camera) {
         val worker=Executors.newSingleThreadExecutor()
         var active=true
         val tracker=Tracker(activity.applicationContext,front) { points ->
             main.execute {
-                if(active) {
+                if(active && !paused) {
                     val result=if(points==null) {
                         tracking=false
                         automatic=false
                         Feedback(null,"Tracking unavailable · line up manually")
-                    } else compare(target,points)
+                    } else frame.match(target,points)
                     feedback=result
                     lastMatch=if ((result.score ?: 0)>=90) android.os.SystemClock.elapsedRealtime() else 0L
                     if (automatic && lastMatch==0L && count>=0) count=-1
@@ -169,6 +183,10 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
                 camera.setImageAnalysisAnalyzer(worker,tracker)
                 camera.bindToLifecycle(activity)
                 preview.controller=camera
+                if(flash!=Flash.Off) {
+                    try { camera.imageCaptureFlashMode=flash.mode }
+                    catch(e:RuntimeException) { flash=Flash.Off }
+                }
             } catch(e:Exception) { failed=true }
         },main)
         onDispose {
@@ -182,8 +200,8 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
             worker.shutdown()
         }
     }
-    fun freshMatch() = android.os.SystemClock.elapsedRealtime()-lastMatch < 800L && lastMatch>0
-    LaunchedEffect(automatic,ready,front,pose,mirror,(feedback.score ?: 0)>=90,busy) {
+    fun freshMatch() = !paused && android.os.SystemClock.elapsedRealtime()-lastMatch < 800L && lastMatch>0
+    LaunchedEffect(automatic,ready,front,pose,mirror,editing,aspect,framing.placement,(feedback.score ?: 0)>=90,busy) {
         if (automatic && ready && !busy && freshMatch()) {
             repeat(15) {
                 delay(100)
@@ -229,18 +247,20 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
             IconButton(::leave,enabled=!saving) {
                 Icon(Icons.Default.KeyboardArrowLeft,"Back to library",Modifier.size(32.dp),tint=Color.White)
             }
-            Tool(Glyph.Bolt,if(modes.size==1) "No flash" else flash.name,
+            Tool(Glyph.Bolt,when(flash) { Flash.Auto->"A"; Flash.Screen->"S"; else->null },
                 "Flash: ${flash.name}",flash!=Flash.Off,!busy && ready && modes.size>1) {
                 val next=modes[(modes.indexOf(flash)+1)%modes.size]
                 try {
                     if(sample==null) camera.imageCaptureFlashMode=next.mode
                     flash=next
+                    toast("Flash: ${next.name}")
                 } catch(e:RuntimeException) { toast("Flash unavailable on this lens") }
             }
             Tool(Glyph.Timer,if(timer==0)"Off" else "${timer}s","Timer: $timer seconds",timer>0,!busy) {
                 automatic=false
                 timer=when(timer){0->3;3->5;5->10;else->0}
             }
+            FramingButton(framing,!busy)
             Tool(Glyph.Mirror,null,"Mirror guide",mirror,!busy) { mirror=!mirror }
             Tool(Glyph.Frame,"Auto","Automatic capture",automatic,!busy && tracking) {
                 automatic=!automatic
@@ -248,30 +268,48 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
                 if(automatic) toast("Hold a 90% match to start a 3-second timer")
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-            Box(Modifier.aspectRatio(.75f).clip(RoundedCornerShape(24.dp)).background(Color.Black)) {
-                if(sample!=null) Image(sample,null,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
-                else key(front) { AndroidView({preview},Modifier.fillMaxSize()) }
-                Guide(pose,Modifier.fillMaxSize().alpha(opacity),camera=true,mirror=mirror)
-                Text(if(failed)"Camera unavailable · try switching lenses" else pose.tip,
-                    Modifier.align(Alignment.TopCenter).padding(10.dp).background(Color.Black.copy(.62f),RoundedCornerShape(18.dp))
-                        .padding(horizontal=14.dp,vertical=8.dp),fontSize=14.sp,letterSpacing=0.sp,
-                    color=Color.White,textAlign=TextAlign.Center)
-                if(count>0) Text(count.toString(),Modifier.align(Alignment.Center),fontSize=80.sp,color=Color.White)
-                ZoomStrip(minZoom,maxZoom,zoom,ready && !busy,Modifier.align(Alignment.BottomCenter)) {
-                    if(sample==null) camera.setZoomRatio(it) else zoom=it
-                }
+        val wide=framing.ratio==PhotoRatio.Wide
+        val outside=wide || framing.ratio==PhotoRatio.Square
+        val instruction=if(failed)"Camera unavailable · try switching lenses" else pose.tip
+        @Composable fun zoomView(modifier:Modifier) {
+            ZoomStrip(minZoom,maxZoom,zoom,ready && !busy && !touching,modifier) {
+                if(sample==null) camera.setZoomRatio(it) else zoom=it
             }
         }
-        Text(if(count>0) "Tap the shutter to cancel" else if(failed)"Check your camera permissions"
+        Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.Center,
+            horizontalAlignment=Alignment.CenterHorizontally) {
+            if(outside && framing.showTip && !framing.open) TipButton(framing,instruction)
+            Box(Modifier.weight(1f,fill=false).aspectRatio(aspect)
+                .clip(RoundedCornerShape(18.dp)).background(Color.Black)) {
+                if(sample!=null) Image(sample,null,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+                else key(preview) { AndroidView({preview},Modifier.fillMaxSize()) }
+                Guide(pose,Modifier.fillMaxSize().alpha(opacity),frame=frame,mirror=mirror)
+                GridOverlay(framing.grid)
+                if(!framing.locked && !busy) {
+                    GuideGestures(framing,{touching=it}) { position ->
+                        if(sample==null && ready) {
+                            val point=preview.meteringPointFactory.createPoint(position.x,position.y)
+                            camera.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+                        }
+                    }
+                }
+                if((!outside || !framing.showTip) && !touching && !framing.open) {
+                    TipButton(framing,instruction,Modifier.align(Alignment.TopCenter))
+                }
+                if(count>0) Text(count.toString(),Modifier.align(Alignment.Center),fontSize=80.sp,color=Color.White)
+                if(!outside && !framing.open) zoomView(Modifier.align(Alignment.BottomCenter))
+            }
+            if(outside) zoomView(Modifier.padding(top=4.dp))
+        }
+        if(framing.open) {
+            FramingPanel(framing,screenAspect)
+            return@Column
+        }
+        Text(if(touching) "Drag to move · pinch to resize" else if(count>0) "Tap the shutter to cancel" else if(failed)"Check your camera permissions"
             else (feedback.score?.let { "$it%   ·   " } ?: "")+feedback.hint,
             color=if((feedback.score ?: 0)>=90) mint else paper,fontSize=14.sp,letterSpacing=0.sp,
             modifier=Modifier.padding(top=9.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
-            Text("Guide",color=Color.White,fontSize=14.sp)
-            ShadowSlider(opacity,{opacity=it},Modifier.weight(1f).padding(horizontal=14.dp))
-            Text("${(opacity*100).toInt()}%",color=Color.White,fontSize=14.sp)
-        }
+        GuideRow(framing,opacity,!busy) {opacity=it}
         val idx=sequence.indexOf(pose.name)
         val canSwitch=sequence.size>1 && !busy
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,
