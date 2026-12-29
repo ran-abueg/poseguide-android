@@ -1,4 +1,4 @@
-# PoseGuide for Android
+# poseguide-android
 
 A free portrait camera with six original shadow guides, offline pose matching and hands-free capture. Built with Kotlin, Compose, CameraX and MediaPipe. This is a debug prototype.
 
