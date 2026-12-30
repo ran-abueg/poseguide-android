@@ -1,14 +1,14 @@
 <img src="docs/0.10/Launcher.png" width="78" alt="PoseGuide icon">
 
-# Pose Guide 0.11.0
+# PoseGuide 1.0.0
 
-A free Android camera with 112 mannequin guides, offline pose matching and hands-free capture. Built with Kotlin, Compose, CameraX and MediaPipe. This is a debug prototype.
+A free Android camera with 112 mannequin guides, offline pose matching and hands-free capture. Built with Kotlin, Compose, CameraX and MediaPipe. The GitHub download is a debug build for testing.
 
 ## Try it
 
 [Download Pose Guide.apk for Android 8+](https://raw.githubusercontent.com/ran-abueg/poseguide-android/downloads/Pose%20Guide.apk)
 
-Open the download to install **PoseGuide Preview**. Version 0.11.0 updates the 0.8.0, 0.9.0 and 0.10.0 Previews in place. It can coexist with the earlier 0.7.0 PoseGuide app, which uses a different signing key.
+Open the download to install **PoseGuide 1.0.0** (build 14). If you have PoseGuide Preview 0.8.0 through 0.11.0, choose **Update** to keep your albums and settings. The app name changes to **PoseGuide**. Version 0.7.0 uses a different signing key and remains a separate installation.
 
 Use the half-filled circle in the Library toolbar to choose **System**, **Light** or **Dark**. The app remembers your choice. The viewfinder keeps white controls and yellow highlights for contrast. Tap the photo icon next to the heart to open your gallery directly from the library.
 
@@ -73,7 +73,7 @@ Use JDK 17, Android SDK 35 and build tools 35.0.0. Open the root in Android Stud
 
     ./gradlew testDebugUnitTest assembleDebug
 
-Use `./gradlew -PposePreview testDebugUnitTest assembleDebug` to build the Preview package. Android requires the same signing key to install over an existing copy. Standard builds retain the original package ID.
+Use `./gradlew -PposePreview testDebugUnitTest assembleDebug` to build the GitHub download. This keeps the existing Android application ID `guide.pose.preview` so users can update in place. Android requires the same signing key to install over an existing copy. Standard builds retain the original package ID.
 
 The first build needs an internet connection. Output is in app/build/outputs/apk/debug/app-debug.apk. Keep signing keys and local.properties out of Git.
 
