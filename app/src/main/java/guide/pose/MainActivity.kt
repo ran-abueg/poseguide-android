@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
 fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
                  sequence:List<String>, change:(String)->Unit, library:LibraryState,
                  framing:Framing=remember { Framing(activity) }, back:()->Unit) {
+    LaunchedEffect(pose.name,framing) { framing.select(pose) }
     val metrics=activity.resources.displayMetrics
     val screenAspect=minOf(metrics.widthPixels,metrics.heightPixels).toFloat()/maxOf(metrics.widthPixels,metrics.heightPixels)
     val aspect=framing.ratio.aspect(screenAspect)
@@ -106,7 +107,12 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
     var mirror by rememberSaveable { mutableStateOf(false) }
     val target by rememberUpdatedState(remember(pose,mirror) { pose.target(mirror) })
     var front by remember { mutableStateOf(true) }
-    var opacity by remember { mutableFloatStateOf(.58f) }
+    var customOpacity by remember { mutableStateOf<Float?>(null) }
+    val opacity=customOpacity ?: when {
+        pose.style==Style.Portrait -> .52f
+        pose.props.isNotEmpty() -> .70f
+        else -> .58f
+    }
     var timer by remember { mutableIntStateOf(0) }
     var count by remember { mutableIntStateOf(-1) }
     var saving by remember { mutableStateOf(false) }
@@ -154,7 +160,7 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
                         tracking=false
                         automatic=false
                         Feedback(null,"Tracking unavailable · line up manually")
-                    } else frame.match(target,points)
+                    } else frame.match(target,frame.pose.matchingPoints(points))
                     feedback=result
                     lastMatch=if ((result.score ?: 0)>=90) android.os.SystemClock.elapsedRealtime() else 0L
                     if (automatic && lastMatch==0L && count>=0) count=-1
@@ -319,7 +325,7 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
             else (feedback.score?.let { "$it%   ·   " } ?: "")+feedback.hint,
             color=if((feedback.score ?: 0)>=90) mint else paper,fontSize=14.sp,letterSpacing=0.sp,
             modifier=Modifier.padding(top=9.dp))
-        GuideRow(framing,opacity,!busy) {opacity=it}
+        GuideRow(framing,opacity,!busy) {customOpacity=it}
         val idx=sequence.indexOf(pose.name)
         val canSwitch=sequence.size>1 && !busy
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,

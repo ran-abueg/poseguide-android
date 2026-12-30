@@ -31,6 +31,19 @@ class FramingTest {
             }
         }
     }
+    @Test fun suggestedCompositionsKeepPropsInsideCrop() {
+        for(p in poses.filter { it.props.isNotEmpty() }) for(r in PhotoRatio.entries) {
+            val frame=GuideFrame(p,r.aspect(.46f),p.composition)
+            val halfHeight=p.height*frame.factor/2
+            val halfWidth=p.width*frame.factor/(2*frame.aspect)
+            assertTrue(p.name,p.composition.x in halfWidth..(1f-halfWidth))
+            assertTrue(p.name,p.composition.y in halfHeight..(1f-halfHeight))
+            for(mirror in listOf(false,true)) {
+                val target=p.target(mirror)
+                assertEquals(p.name,100,frame.match(target,target.map(frame::project)).score)
+            }
+        }
+    }
     @Test fun outOfFrameNeverTriggersAuto() {
         val target=poses.first().target(false)
         val frame=GuideFrame(poses.first(),1f,Placement(0f,0f,2f))

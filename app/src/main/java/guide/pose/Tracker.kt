@@ -27,8 +27,8 @@ class Tracker(val context: Context, val front: Boolean,
                 Matrix().apply { postRotate(frame.imageInfo.rotationDegrees.toFloat()) },true)
             val image = BitmapImageBuilder(upright).build()
             val body = try { model.detect(image).landmarks().firstOrNull() } finally { image.close() }
-            val indices = if (front) listOf(11,12,13,14,15,16,23,24,25,26,27,28)
-                else listOf(12,11,14,13,16,15,24,23,26,25,28,27)
+            val indices = if (front) listOf(11,12,13,14,15,16,23,24,25,26,27,28,0)
+                else listOf(12,11,14,13,16,15,24,23,26,25,28,27,0)
             val points = indices.map { i ->
                 val joint = body?.get(i) ?: return@map null
                 if (joint.visibility().orElse(0f)<.45f || joint.x() !in 0f..1f || joint.y() !in 0f..1f) null

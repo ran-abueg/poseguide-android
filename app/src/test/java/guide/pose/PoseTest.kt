@@ -5,12 +5,12 @@ import org.junit.Test
 
 class PoseTest {
     @Test fun collectionIntegrity() {
-        assertEquals(70,poses.size)
-        assertEquals(70,poses.distinctBy { it.name }.size)
-        assertEquals(70,poses.distinctBy { Triple(it.sheet,it.left,it.top) }.size)
+        assertEquals(96,poses.size)
+        assertEquals(96,poses.distinctBy { it.name }.size)
+        assertEquals(96,poses.distinctBy { Triple(it.sheet,it.left,it.top) }.size)
         CollectionType.entries.forEach { type ->
             val results=filterPoses(type,null,"",null)
-            assertEquals(35,results.size)
+            assertEquals(if(type==CollectionType.Female) 53 else 43,results.size)
             Style.entries.forEach { style -> assertTrue(results.any { it.style==style }) }
         }
     }
@@ -19,7 +19,7 @@ class PoseTest {
             assertTrue(p.name,p.width*p.scale<=68.01f && p.height*p.scale<=80.01f)
             for (mirror in listOf(false,true)) {
                 val points=p.target(mirror)
-                assertEquals(12,points.size)
+                if(p.style==Style.Portrait) assertTrue(points.size in 3..4) else assertEquals(12,points.size)
                 assertTrue(p.name,points.all { it.x in 0f..75f && it.y in 0f..100f })
                 assertEquals(p.name,100,compare(points,points).score)
             }
@@ -49,6 +49,42 @@ class PoseTest {
             assertEquals(poses.filter { it.collection==type },filterPoses(null,null,word,null))
         }
         assertEquals(filterPoses(CollectionType.Male,null,"chair",null),filterPoses(null,null,"men chair",null))
+    }
+    @Test fun propSearchAndFilters() {
+        val props=filterPoses(null,null,"",null,propsOnly=true)
+        assertEquals(12,props.size)
+        assertTrue(props.all { !it.angle.isNullOrBlank() && it.props.isNotEmpty() })
+        for(type in CollectionType.entries) {
+            assertEquals(6,props.count { it.collection==type })
+            for(prop in Prop.entries) {
+                val selected=filterPoses(type,null,"",null,propsOnly=true,prop=prop)
+                assertTrue(selected.isNotEmpty())
+                assertEquals(selected,filterPoses(type,null,prop.name,null))
+            }
+        }
+        assertEquals("Mirror Check",filterPoses(null,null,"phone handbag",null).single().name)
+        assertEquals("Beach Break",filterPoses(CollectionType.Male,Style.Floor,"high angle",null,prop=Prop.Phone).single().name)
+        assertEquals("First Rain",filterPoses(null,null,"",setOf("First Rain","Rail Lean"),prop=Prop.Umbrella).single().name)
+    }
+    @Test fun portraitsMatchWithoutLegs() {
+        val portraits=filterPoses(null,null,"close-up",null)
+        assertEquals(6,portraits.size)
+        assertEquals(portraits,filterPoses(null,Style.Portrait,"",null))
+        for(p in portraits) for(mirror in listOf(false,true)) {
+            val target=p.target(mirror)
+            val tracked=MutableList<Point?>(13) { null }
+            tracked[0]=target[0]
+            tracked[1]=target[1]
+            tracked[12]=target[2]
+            if(target.size==4) {
+                assertNull(compare(target,p.matchingPoints(tracked)).score)
+                tracked[if(mirror) 5 else 4]=target[3]
+            }
+            assertEquals(100,compare(target,p.matchingPoints(tracked)).score)
+            tracked[12]=null
+            assertNull(compare(target,p.matchingPoints(tracked)).score)
+            assertNull(compare(poses.first().joints,poses.first().matchingPoints(tracked)).score)
+        }
     }
     @Test fun flashByLens() {
         assertEquals(listOf(Flash.Off),flashModes(false,false))

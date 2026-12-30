@@ -58,7 +58,7 @@ fun PoseCard(pose:Pose,index:Int,saved:Boolean,toggle:()->Unit,choose:()->Unit) 
     val shape=RoundedCornerShape(22.dp)
     Column(Modifier.clip(shape).background(Color.White).clickable(onClick=choose)) {
         Box(Modifier.fillMaxWidth().aspectRatio(.93f).background(Brush.verticalGradient(listOf(Color(a),Color(b))))) {
-            Canvas(Modifier.matchParentSize()) {
+            if(pose.style!=Style.Portrait) Canvas(Modifier.matchParentSize()) {
                 val center=Offset(size.width*.5f,size.height*.91f)
                 val radius=size.width*.34f
                 scale(1f,.135f,center) {
@@ -72,7 +72,7 @@ fun PoseCard(pose:Pose,index:Int,saved:Boolean,toggle:()->Unit,choose:()->Unit) 
             Column(Modifier.weight(1f)) {
                 Text(pose.name,color=ink,fontWeight=FontWeight.SemiBold,fontSize=16.sp,letterSpacing=(-.35).sp,
                     maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(pose.style.name,color=Color(0xff676a74),fontSize=13.sp,letterSpacing=0.sp)
+                Text(pose.angle ?: pose.style.label,color=Color(0xff676a74),fontSize=13.sp,letterSpacing=0.sp)
             }
             Icon(Icons.Default.KeyboardArrowRight,null,tint=Color(0xffa1a4ac),modifier=Modifier.size(20.dp))
         }
@@ -97,16 +97,31 @@ private fun Collections(selected:CollectionType?, select:(CollectionType?)->Unit
 }
 
 @Composable
-fun Library(library:LibraryState, initialCollection:CollectionType?=null, initialStyle:Style?=null, select:(Pose,List<Pose>)->Unit) {
+private fun FilterChip(label:String,active:Boolean,select:()->Unit) {
+    Box(Modifier.heightIn(min=44.dp).clip(CircleShape).clickable(onClick=select).semantics { selected=active }
+        .padding(vertical=5.dp).background(if(active)blue else Color.White,CircleShape)
+        .padding(horizontal=15.dp,vertical=7.dp),contentAlignment=Alignment.Center) {
+        Text(label,color=if(active)Color.White else ink,fontSize=14.sp,fontWeight=FontWeight.Medium)
+    }
+}
+
+@Composable
+fun Library(library:LibraryState, initialCollection:CollectionType?=null, initialStyle:Style?=null,
+            initialProps:Boolean=false, select:(Pose,List<Pose>)->Unit) {
     var collection by rememberSaveable { mutableStateOf(initialCollection) }
     var style by rememberSaveable { mutableStateOf(initialStyle) }
+    var propsOnly by rememberSaveable { mutableStateOf(initialProps) }
+    var prop by rememberSaveable { mutableStateOf<Prop?>(null) }
     var savedOnly by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val focus=LocalFocusManager.current
     val saved=if(savedOnly) library.favorites else null
-    val results=remember(collection,style,query,saved) { filterPoses(collection,style,query,saved) }
-    fun reset() { collection=null;style=null;query="";search=false }
+    val results=remember(collection,style,query,saved,propsOnly,prop) {
+        filterPoses(collection,style,query,saved,propsOnly,prop)
+    }
+    fun chooseStyle(value:Style?) { style=value; propsOnly=false; prop=null }
+    fun reset() { collection=null;chooseStyle(null);query="";search=false }
     BackHandler(search || savedOnly) {
         if(search) { query=""; search=false } else { savedOnly=false;reset() }
     }
@@ -145,12 +160,23 @@ fun Library(library:LibraryState, initialCollection:CollectionType?=null, initia
         Box(Modifier.padding(horizontal=16.dp)) { Collections(collection) { collection=it } }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=8.dp),
             horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            (listOf(null)+Style.entries).forEach { option ->
-                val active=style==option
-                Box(Modifier.heightIn(min=44.dp).clip(CircleShape).clickable { style=option }.semantics { selected=active }
-                    .padding(vertical=5.dp).background(if(active)blue else Color.White,CircleShape)
-                    .padding(horizontal=15.dp,vertical=7.dp),contentAlignment=Alignment.Center) {
-                    Text(option?.name ?: "All",color=if(active)Color.White else ink,fontSize=14.sp,fontWeight=FontWeight.Medium)
+            FilterChip("All",style==null && !propsOnly) { chooseStyle(null) }
+            FilterChip("Props",propsOnly) { style=null; propsOnly=true }
+            Style.entries.forEach { option ->
+                FilterChip(option.label,style==option) { chooseStyle(option) }
+            }
+        }
+        if(propsOnly) {
+            Row(Modifier.fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=8.dp),
+                horizontalArrangement=Arrangement.SpaceEvenly) {
+                (listOf(null)+Prop.entries).forEach { item ->
+                    val active=prop==item
+                    Box(Modifier.weight(1f).heightIn(min=44.dp).clip(RoundedCornerShape(12.dp))
+                        .clickable { prop=item }.semantics { selected=active },contentAlignment=Alignment.Center) {
+                        Text(item?.name ?: "All props",fontSize=14.sp,letterSpacing=0.sp,
+                            color=if(active)blue else ink,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
+                        if(active) Box(Modifier.align(Alignment.BottomCenter).size(32.dp,3.dp).background(blue,CircleShape))
+                    }
                 }
             }
         }
@@ -162,7 +188,7 @@ fun Library(library:LibraryState, initialCollection:CollectionType?=null, initia
                 TextButton({reset();savedOnly=false}) {Text("Browse all poses",color=blue)}
             }
         }
-        key(collection,style,query,savedOnly) {
+        key(collection,style,query,savedOnly,propsOnly,prop) {
             val columns=(LocalConfiguration.current.screenWidthDp / 200).coerceAtLeast(2)
             LazyVerticalGrid(GridCells.Fixed(columns),contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=18.dp),
                 horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {

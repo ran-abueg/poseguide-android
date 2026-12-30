@@ -164,7 +164,7 @@ fun GuideRow(state:Framing,opacity:Float,enabled:Boolean,set:(Float)->Unit) {
         Text("Guide",color=Color.White,fontSize=14.sp)
         ShadowSlider(opacity,set,Modifier.weight(1f).padding(horizontal=15.dp))
         Text("${(opacity*100).toInt()}%",color=Color.White,fontSize=14.sp)
-        IconButton({state.placement=Placement();state.locked=false},enabled=enabled) {
+        IconButton({state.resetGuide()},enabled=enabled) {
             GlyphIcon(Glyph.Reset,"Reset guide size and position",Color.White)
         }
     }

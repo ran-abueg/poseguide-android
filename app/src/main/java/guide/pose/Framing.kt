@@ -35,7 +35,18 @@ class Framing(context:Context) {
 
     var open by mutableStateOf(false)
     var locked by mutableStateOf(false)
-    var placement by mutableStateOf(Placement())
+    // Keep manual adjustments across lens and aspect switches, but give each
+    // newly selected pose its own starting composition.
+    private var initial=Placement()
+    var placement by mutableStateOf(initial)
+    fun select(pose:Pose) {
+        initial=pose.composition
+        resetGuide()
+    }
+    fun resetGuide() {
+        placement=initial
+        locked=false
+    }
 
     fun select(value:PhotoRatio) {
         ratio=value
@@ -59,7 +70,7 @@ data class Placement(val x:Float=.5f,val y:Float=.54f,val zoom:Float=1f) {
 
 // Canvas and tracking use inverse mappings. The catalog uses 75 x 100 units;
 // scale both axes equally in physical pixels, even for a landscape crop.
-class GuideFrame(pose:Pose, val aspect:Float, val placement:Placement) {
+class GuideFrame(val pose:Pose, val aspect:Float, val placement:Placement) {
     val factor=min(.8f/pose.height,.90f*aspect/pose.width)*placement.zoom
     private val unit=factor/pose.scale
 

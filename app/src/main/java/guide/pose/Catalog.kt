@@ -173,7 +173,7 @@ private val mstreet = listOf(
         161,644,263,652,  125,644,305,705,  161,581,278,765,  180,790,238,790,  149,898,229,917,  115,1036,227,1038),
     pose(Sheet.Mstreet, Male, Standing, "Over Shoulder", "Turn your back and look over one shoulder",
         457, 547, 636, 1073,
-        488,658,556,653,  477,723,575,723,  503,775,603,778,  516,796,574,790,  491,914,562,922,  478,1033,573,1035),
+        488,658,556,653,  477,723,575,723,  503,775,603,778,  516,796,574,790,  491,914,562,922,  478,1033,573,1035).copy(rearView=true),
     pose(Sheet.Mstreet, Male, Walking, "Pocket Walk", "Take a step toward the lens with one hand in a pocket",
         784, 546, 979, 1078,
         830,658,940,654,  813,729,963,724,  798,805,943,783,  853,794,904,791,  864,893,891,904,  881,1036,877,987),
@@ -236,26 +236,130 @@ private val mstudio = listOf(
         1265,702,1403,696,  1221,767,1459,765,  1299,815,1376,811,  1282,879,1383,878,  1211,822,1464,824,  1276,937,1388,943),
 )
 
+// Perspective and props. The placement leaves room for the street or skyline
+// above the subject. Tracking uses the joints, never the edges of a prop.
+private val mprops = listOf(
+    pose(Sheet.Mprops, Male, Standing, "Street Tote", "Shoot from just above eye level. Look down with your tote at your side",
+        82, 5, 357, 590,
+        166,121,278,111,  156,210,300,167,  153,299,282,223,  202,266,252,263,  188,395,278,381,  169,530,299,511)
+        .copy(props=setOf(Prop.Handbag),angle="High angle",composition=Placement(.48f,.64f,.75f)),
+    pose(Sheet.Mprops, Male, Walking, "Archway Walk", "Step back for a wide shot. Walk across the frame with your tote",
+        467, 5, 788, 580,
+        594,122,645,121,  573,199,651,206,  550,275,678,292,  611,266,633,269,  666,371,583,374,  715,511,511,512)
+        .copy(props=setOf(Prop.Handbag),angle="Rear three-quarter",rearView=true,composition=Placement(.51f,.70f,.56f)),
+    pose(Sheet.Mprops, Male, Standing, "Mirror Check", "Face a mirror. Hold your phone by your cheek and let the bag hang low",
+        919, 5, 1142, 583,
+        974,124,1087,118,  968,210,1115,160,  957,293,1101,92,  1007,270,1058,270,  1012,388,1055,390,  1017,526,1049,526)
+        .copy(props=setOf(Prop.Phone,Prop.Handbag),angle="Eye level",composition=Placement(.51f,.60f,.84f)),
+    pose(Sheet.Mprops, Male, Leaning, "Skyline", "Shoot up from knee height. Lift your chin and let the bag fall behind you",
+        79, 605, 338, 1233,
+        165,697,237,718,  145,760,251,803,  156,842,284,879,  198,840,249,840,  188,940,248,981,  149,1148,244,1150)
+        .copy(props=setOf(Prop.Handbag),angle="Low angle"),
+    pose(Sheet.Mprops, Male, Floor, "Beach Break", "Shoot from above. Prop yourself on one hand and check your phone",
+        394, 675, 814, 1209,
+        499,789,650,768,  492,874,716,816,  467,954,659,853,  553,948,633,934,  595,976,711,869,  704,1103,741,1027)
+        .copy(props=setOf(Prop.Phone),angle="High angle",composition=Placement(.53f,.60f,.91f)),
+    pose(Sheet.Mprops, Male, Standing, "Rain Stop", "Shoot at chest height. Hold the umbrella to one side and look away",
+        850, 592, 1169, 1233,
+        1011,789,1101,781,  1002,848,1112,855,  1006,812,1108,929,  1021,911,1074,916,  1030,1035,1091,1041,  1032,1164,1116,1176)
+        .copy(props=setOf(Prop.Umbrella),angle="Chest level")
+)
+
+private val fprops = listOf(
+    pose(Sheet.Fprops, Female, Standing, "City Carry", "Shoot slightly from above. Hook the handbag over one elbow and cross your ankles",
+        56, 0, 327, 590,
+        148,114,243,117,  137,183,300,175,  151,109,247,220,  174,252,223,254,  203,395,191,393,  251,547,171,541)
+        .copy(props=setOf(Prop.Handbag),angle="High angle",composition=Placement(.5f,.61f,.80f)),
+    pose(Sheet.Fprops, Female, Walking, "Bag Swing", "Shoot low from the side. Take a long stride and swing the handbag back",
+        409, 0, 823, 590,
+        572,123,622,101,  550,212,660,174,  499,273,698,249,  575,245,609,248,  658,375,544,367,  751,526,485,527)
+        .copy(props=setOf(Prop.Handbag),angle="Low side angle",rearView=true,composition=Placement(.55f,.62f,.76f)),
+    pose(Sheet.Fprops, Female, Standing, "Phone Tilt", "Angle your phone down in the mirror. Rest one hand on your hip and bend a knee",
+        895, 0, 1156, 590,
+        963,138,1092,128,  922,183,1120,195,  980,250,1115,136,  1005,284,1076,277,  1018,410,1121,400,  1036,533,1069,506)
+        .copy(props=setOf(Prop.Phone),angle="High angle"),
+    pose(Sheet.Fprops, Female, Leaning, "Night Lights", "Shoot up from the side. Lean forward, lift your chin and let the bag fall back",
+        107, 594, 284, 1250,
+        213,700,243,714,  180,780,241,817,  145,875,232,902,  165,857,206,866,  214,1003,201,998,  181,1187,203,1184)
+        .copy(props=setOf(Prop.Handbag),angle="Low side angle"),
+    pose(Sheet.Fprops, Female, Floor, "Selfie Seat", "Shoot from above. Fold both legs to one side and reach up with your phone",
+        410, 635, 834, 1190,
+        504,851,655,816,  503,935,734,809,  479,997,730,739,  567,1002,673,972,  525,1103,587,1073,  740,1139,745,1097)
+        .copy(props=setOf(Prop.Phone),angle="Overhead"),
+    pose(Sheet.Fprops, Female, Walking, "First Rain", "Shoot from waist height. Tilt the umbrella back and reach for the rain",
+        837, 592, 1230, 1251,
+        993,790,1071,787,  977,850,1119,831,  1011,817,1171,774,  1011,912,1054,916,  1060,1024,1011,1025,  1107,1180,955,1171)
+        .copy(props=setOf(Prop.Umbrella),angle="Waist level")
+)
+
+private val daily = listOf(
+    pose(Sheet.Fdaily, Female, Standing, "Pocket Shift", "Tuck both hands in your pockets and point one toe out",
+        107, 2, 341, 528,
+        150,106,234,106,  128,170,255,170,  141,214,237,219,  162,231,209,231,  161,347,237,340,  172,482,295,480),
+    pose(Sheet.Fdaily, Female, Standing, "Turn Back", "Turn away, rest a hand on your hip and look back over your shoulder",
+        449, 2, 610, 526,
+        507,104,553,96,  470,152,567,163,  517,186,592,227,  528,225,562,227,  540,337,548,343,  567,478,501,469)
+        .copy(rearView=true),
+    pose(Sheet.Fdaily, Female, Standing, "Hair Sweep", "Lift a hand to your hair and bend one knee out to the side",
+        800, 2, 1010, 528,
+        855,100,949,109,  820,57,951,180,  880,18,951,251,  862,238,906,235,  866,341,978,332,  865,485,943,460),
+    pose(Sheet.Fdaily, Female, Standing, "Open Palm", "Cross your ankles and hold one palm up at waist height",
+        1112, 2, 1362, 533,
+        1245,110,1329,108,  1223,172,1334,177,  1168,133,1345,241,  1257,229,1307,229,  1280,345,1296,343,  1316,486,1265,475),
+    pose(Sheet.Fdaily, Female, Sitting, "Step Seat", "Sit on steps with one foot higher. Rest your cheek in your hand",
+        38, 587, 300, 1068,
+        156,698,245,697,  155,747,270,784,  190,679,225,821,  170,823,226,820,  140,782,264,821,  125,908,211,993),
+    pose(Sheet.Fdaily, Female, Walking, "Walk Away", "Walk away from the camera and relax your shoulders",
+        459, 539, 634, 1066,
+        499,649,587,646,  494,714,592,716,  477,791,612,791,  521,764,568,762,  537,880,559,880,  550,1004,538,994)
+        .copy(rearView=true),
+    pose(Sheet.Fdaily, Female, Walking, "Mid Stride", "Walk toward the camera as you brush your hair behind one ear",
+        794, 540, 973, 1077,
+        844,653,925,646,  837,722,949,656,  815,794,913,602,  862,776,907,772,  874,878,902,880,  886,1017,878,991),
+    pose(Sheet.Fdaily, Female, Sitting, "Off the Clock", "Cross one knee, lean back and touch your temple",
+        1107, 597, 1415, 1080,
+        1225,712,1321,713,  1164,744,1377,740,  1137,759,1334,672,  1226,832,1290,833,  1280,806,1267,851,  1343,950,1250,1021)
+)
+
+// Chest-up crops use shoulder centers, nose and optionally one visible wrist.
+private val portraits = listOf(
+    pose(Sheet.Portraits, Female, Portrait, "Soft Smile", "Tilt into your palm and soften your smile",
+        32, 16, 511, 509, 99,399,446,420, 244,197, 235,343),
+    pose(Sheet.Portraits, Female, Portrait, "Far Away", "Rest your chin on your knuckles and gaze past the camera",
+        529, 11, 1011, 509, 596,408,946,398, 836,182, 817,390),
+    pose(Sheet.Portraits, Female, Portrait, "Eyes Down", "Turn your face to the side and lower your eyes",
+        1065, 11, 1528, 509, 1133,418,1462,428, 1145,247),
+    pose(Sheet.Portraits, Female, Portrait, "Peace Sign", "Hold two fingers in a V beside your cheek",
+        3, 513, 515, 1020, 134,924,452,933, 298,712, 93,870),
+    pose(Sheet.Portraits, Male, Portrait, "Quiet Turn", "Look to one side and rest a hand just below your ear",
+        518, 511, 1015, 1020, 584,910,943,933, 652,678, 824,867),
+    pose(Sheet.Portraits, Male, Portrait, "Sky Gaze", "Keep your shoulders low and lift your gaze toward the sky",
+        1020, 514, 1534, 1020, 1087,929,1465,924, 1325,622)
+)
+
 // Mix collections and compositions on the first screen. Filtering keeps the order.
 val poses: List<Pose> = run {
-    val women = listOf(fstudio, flean, fstreet, fsit, originals.take(3))
-    val men = listOf(mstreet, mstudio, mlean, msit, originals.drop(3))
-    val all = (women + men).flatten()
-    val featured = listOf("Chin Rest", "Hand in Pocket", "Side Push", "Photo Booth",
+    val groups = listOf(fprops, mprops, daily, portraits, fstudio, mstreet, flean, mstudio,
+        fstreet, mlean, fsit, msit, originals.take(3), originals.drop(3))
+    val all = groups.flatten()
+    val featured = listOf("Street Tote", "First Rain", "Selfie Seat", "Archway Walk",
+        "Step Seat", "Quiet Turn", "Hair Sweep", "Walk Away",
+        "Chin Rest", "Hand in Pocket", "Side Push", "Photo Booth",
         "Lotus", "Chair Forward", "Rail Lean", "Pocket Walk", "Balcony", "Floor Pause",
         "Page Turn", "Arms Crossed", "Counterbalance", "Bar Stool", "Window Seat", "Backrest")
-    val rest = (0..7).flatMap { i ->
-        women.indices.flatMap { j -> listOfNotNull(women[j].getOrNull(i),men[j].getOrNull(i)) }
-    }
+    val rest = (0 until groups.maxOf { it.size }).flatMap { i -> groups.mapNotNull { it.getOrNull(i) } }
     featured.map { name -> all.single { it.name==name } } + rest.filterNot { it.name in featured }
 }
 
-fun filterPoses(collection:CollectionType?, style:Style?, query:String, saved:Set<String>?): List<Pose> {
+fun filterPoses(collection:CollectionType?, style:Style?, query:String, saved:Set<String>?,
+                propsOnly:Boolean=false, prop:Prop?=null): List<Pose> {
     val terms = query.trim().lowercase().split(Regex("\\s+"))
     return poses.filter { pose ->
         (collection==null || pose.collection==collection) &&
         (style==null || pose.style==style) &&
         (saved==null || pose.name in saved) &&
+        (!propsOnly || pose.props.isNotEmpty()) &&
+        (prop==null || prop in pose.props) &&
         terms.all { term ->
             when(term) {
                 "man","men","male","guy" -> pose.collection==CollectionType.Male

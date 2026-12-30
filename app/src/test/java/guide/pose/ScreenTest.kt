@@ -54,19 +54,21 @@ class ScreenTest {
         val library=LibraryState(activity)
         activity.capture(if(tablet) "Tablet" else "Library")
         if(tablet) check(activity.resources.configuration.screenWidthDp==800)
-        fun filtered(type:CollectionType,style:Style) {
+        fun filtered(type:CollectionType?,style:Style?) {
             activity.setContent {
                 MaterialTheme {
                     Surface(Modifier.fillMaxSize(),color=paper,contentColor=ink) {
                         Box(Modifier.safeDrawingPadding()) {
-                            androidx.compose.runtime.key(type,style) { Library(library,type,style) { _,_-> } }
+                            androidx.compose.runtime.key(type,style) { Library(library,type,style,initialProps=style==null) { _,_-> } }
                         }
                     }
                 }
             }
-            activity.capture(style.name)
+            activity.capture(style?.name ?: "Props")
         }
         if(!tablet) {
+            filtered(null,null)
+            filtered(null,Style.Portrait)
             filtered(CollectionType.Male,Style.Sitting)
             filtered(CollectionType.Female,Style.Leaning)
         }
@@ -76,12 +78,12 @@ class ScreenTest {
         val sample = javaClass.getResourceAsStream("/garden.png")!!.use {
             android.graphics.BitmapFactory.decodeStream(it).asImageBitmap()
         }
-        val name=if(tablet) "Side Push" else "Rail Lean"
+        val current=androidx.compose.runtime.mutableStateOf(if(tablet) "Side Push" else "Street Tote")
         activity.setContent {
             MaterialTheme(colorScheme=darkColorScheme(primary=yellow,background=night,onBackground=paper)) {
                 Surface(Modifier.fillMaxSize(),color=night,contentColor=paper) {
                     Box(Modifier.safeDrawingPadding()) {
-                        CameraScreen(activity,poses.single { it.name==name },sample,poses.map { it.name },{},library,framing) {}
+                        CameraScreen(activity,poses.single { it.name==current.value },sample,poses.map { it.name },{},library,framing) {}
                     }
                 }
             }
@@ -91,6 +93,20 @@ class ScreenTest {
             host.pause().stop().destroy()
             return
         }
+        activity.capture("StreetTote")
+        check(framing.placement==poses.single { it.name=="Street Tote" }.composition)
+        framing.placement=Placement(.35f,.5f,1.2f)
+        framing.resetGuide()
+        check(framing.placement.y==.64f)
+        current.value="Archway Walk"
+        activity.capture("Archway")
+        check(framing.placement.zoom==.56f)
+        current.value="First Rain"
+        activity.capture("FirstRain")
+        check(framing.placement==Placement())
+        current.value="Soft Smile"
+        activity.capture("SoftSmile")
+        current.value="Rail Lean"
         activity.capture("RailLean")
         framing.select(GridLines.Thirds)
         framing.open=true
@@ -126,6 +142,13 @@ class ScreenTest {
                 (0 until frame.height).all { clear(0,it) && clear(frame.width-1,it) }) {
                 "Visible crop edge on ${p.name}"
             }
+            if(p.props.isNotEmpty() || p.sheet==Sheet.Fdaily || p.style==Style.Portrait) {
+                for(point in p.joints) {
+                    val x=Math.round((point.x-37.5f)/p.scale+p.width/2f)
+                    val y=Math.round((point.y-54f)/p.scale+p.height/2f)
+                    check(frame.getPixel(x,y) ushr 24 > 128) { "Landmark off silhouette on ${p.name}" }
+                }
+            }
             val opaque=(0 until frame.width step 10).sumOf { x ->
                 (0 until frame.height step 10).count { y -> frame.getPixel(x,y) ushr 24 > 180 }
             }
@@ -147,8 +170,13 @@ class ScreenTest {
             }
             activity.capture(name)
         }
-        sheet("Dark",poses,7,listOf(Color.Black))
-        sheet("Light",poses,7,listOf(Color.White))
+        sheet("Dark",poses,8,listOf(Color.Black))
+        sheet("Light",poses,8,listOf(Color.White))
+        sheet("Daily",poses.filter { it.sheet==Sheet.Fdaily },4,listOf(Color(0xfff7ede4)))
+        sheet("Portraits",poses.filter { it.style==Style.Portrait },3,listOf(Color(0xff20232b),Color.White))
+        val props=poses.filter { it.props.isNotEmpty() }
+        sheet("Accessories",props,4,listOf(Color(0xffeeeaf7)))
+        sheet("PropEdges",props,4,listOf(Color.Black,Color.White))
         val affected=poses.filter { it.sheet==Sheet.Mlean }.sortedWith(compareBy({ it.top / 540 },{ it.left }))
         check(affected.size==8)
         sheet("CleanGuides",affected,4,listOf(Color.Black,Color.White))
