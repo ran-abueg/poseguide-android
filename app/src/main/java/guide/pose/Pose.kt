@@ -2,13 +2,19 @@ package guide.pose
 
 import kotlin.math.*
 
-enum class CollectionType { Female, Male }
+enum class CollectionType { Female, Male, Duo, Group;
+    val multi get()=this==Duo || this==Group
+}
+enum class Series(val label:String,val collection:CollectionType) {
+    Couple("Couple",CollectionType.Duo), Besties("Besties",CollectionType.Duo),
+    Bros("Bros",CollectionType.Duo), Trio("3 people",CollectionType.Group), Four("4 people",CollectionType.Group)
+}
 enum class Style { Portrait, Sitting, Leaning, Standing, Floor, Walking;
     val label get()=if(this==Portrait) "Close-up" else name
 }
 enum class Prop { Handbag, Phone, Umbrella }
 enum class Sheet {
-    Original, Fsit, Msit, Flean, Mlean, Fstreet, Mstreet, Fstudio, Mstudio, Fprops, Mprops, Fdaily, Portraits;
+    Original, Fsit, Msit, Flean, Mlean, Fstreet, Mstreet, Fstudio, Mstudio, Fprops, Mprops, Fdaily, Portraits, Duos, Groups;
     val file get()=if(this==Original) "mannequins" else name.lowercase()
 }
 
@@ -21,9 +27,13 @@ data class Pose(val sheet:Sheet, val collection:CollectionType, val style:Style,
                 val name:String, val tip:String, val left:Int, val top:Int,
                 val width:Int, val height:Int, val joints:List<Point>, val scale:Float,
                 val props:Set<Prop> = emptySet(), val angle:String?=null,
-                val composition:Placement=Placement(), val rearView:Boolean=false) {
+                val composition:Placement=Placement(), val rearView:Boolean=false,
+                val series:Series?=null) {
+    val people=if(collection.multi) joints.size/PERSON_POINTS else 1
     val keywords = buildString {
         append("$name $tip $style $collection ")
+        if(series!=null) append("$series ${series.label} friends $people people ")
+        if(people==2) append("pair two ")
         if(style==Style.Portrait) append("close-up close up closeup face headshot ")
         if(props.isNotEmpty()) append("props ${props.joinToString(" ")} ")
         if(angle!=null) append("$angle ")
@@ -50,6 +60,12 @@ data class Pose(val sheet:Sheet, val collection:CollectionType, val style:Style,
     // A reflected guide also swaps anatomical sides. A back-facing subject
     // reverses that ordering again when observed by the detector.
     fun target(mirror:Boolean):List<Point> {
+        if(people>1) {
+            if(!mirror) return joints
+            return joints.chunked(PERSON_POINTS).asReversed().flatMap { person ->
+                listOf(0,1,2,4,3).map { i -> Point(75f-person[i].x,person[i].y) }
+            }
+        }
         val swap = mirror xor rearView
         return joints.indices.map { i ->
             val p=joints[if(swap && (style!=Style.Portrait || i<2)) i xor 1 else i]
@@ -61,7 +77,12 @@ data class Pose(val sheet:Sheet, val collection:CollectionType, val style:Style,
 // Coordinates in a 75 x 100 viewport. Wide floor poses need room at both sides.
 fun pose(sheet:Sheet, collection:CollectionType, style:Style, name:String, tip:String,
          left:Int, top:Int, right:Int, bottom:Int, vararg xy:Int):Pose {
-    require(if(style==Style.Portrait) xy.size==6 || xy.size==8 else xy.size==24)
+    require(when {
+        collection==CollectionType.Duo -> xy.size==20
+        collection==CollectionType.Group -> xy.size==30 || xy.size==40
+        style==Style.Portrait -> xy.size==6 || xy.size==8
+        else -> xy.size==24
+    })
     val w=right-left
     val h=bottom-top
     val scale=minOf(80f/h,68f/w)
@@ -95,6 +116,7 @@ private fun comparePortrait(target:List<Point>,live:List<Point?>):Feedback {
 }
 
 fun compare(target: List<Point>, live: List<Point?>): Feedback {
+    if(target.size in listOf(10,15,20)) return comparePeople(target,live)
     if(target.size in 3..4) return comparePortrait(target,live)
     val missing=Feedback(null,"Keep your whole body in frame")
     if(live.size!=12) return missing

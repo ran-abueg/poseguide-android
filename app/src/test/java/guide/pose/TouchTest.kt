@@ -37,6 +37,8 @@ class TouchTest {
         val host=Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity=host.get()
         val state=Framing(activity)
+        val initial=state.placement
+        assertEquals(PhotoRatio.Full,state.ratio)
         val root=activity.window.decorView
         var touched=false
         var taps=0
@@ -66,7 +68,7 @@ class TouchTest {
         send(MotionEvent.ACTION_MOVE,.502f)
         send(MotionEvent.ACTION_UP,.502f)
         assertEquals(1,taps)
-        assertEquals(Placement(),state.placement)
+        assertEquals(initial,state.placement)
         send(MotionEvent.ACTION_DOWN,.45f)
         assertTrue(touched)
         send(MotionEvent.ACTION_MOVE,.55f,y=.55f)
@@ -74,13 +76,13 @@ class TouchTest {
         assertFalse(touched)
         assertEquals(1,taps)
         assertEquals(.6f,state.placement.x,.01f)
-        assertEquals(.59f,state.placement.y,.01f)
+        assertEquals(initial.y+.05f,state.placement.y,.01f)
         send(MotionEvent.ACTION_DOWN,.3f)
         send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),.3f,.7f)
         send(MotionEvent.ACTION_MOVE,.4f,.6f)
         send(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),.4f,.6f)
         send(MotionEvent.ACTION_UP,.4f)
-        assertEquals(.5f,state.placement.zoom,.01f)
+        assertEquals(initial.zoom*.5f,state.placement.zoom,.01f)
         for (visible in listOf(false,true)) {
             send(MotionEvent.ACTION_DOWN,.5f,y=.026f)
             send(MotionEvent.ACTION_UP,.5f,y=.026f)

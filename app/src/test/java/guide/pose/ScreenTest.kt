@@ -59,14 +59,16 @@ class ScreenTest {
                 MaterialTheme {
                     Surface(Modifier.fillMaxSize(),color=paper,contentColor=ink) {
                         Box(Modifier.safeDrawingPadding()) {
-                            androidx.compose.runtime.key(type,style) { Library(library,type,style,initialProps=style==null) { _,_-> } }
+                            androidx.compose.runtime.key(type,style) { Library(library,type,style,initialProps=style==null && type==null) { _,_-> } }
                         }
                     }
                 }
             }
-            activity.capture(style?.name ?: "Props")
+            activity.capture(style?.name ?: type?.name ?: "Props")
         }
         if(!tablet) {
+            filtered(CollectionType.Duo,null)
+            filtered(CollectionType.Group,null)
             filtered(null,null)
             filtered(null,Style.Portrait)
             filtered(CollectionType.Male,Style.Sitting)
@@ -128,6 +130,18 @@ class ScreenTest {
         framing.toggleTip()
         framing.select(PhotoRatio.Wide)
         activity.capture("Wide")
+        framing.select(PhotoRatio.Full)
+        framing.select(GridLines.Thirds)
+        current.value="Center Stage"
+        activity.capture("TrioCamera")
+        framing.select(GridLines.Off)
+        current.value="Side by Side"
+        activity.capture("DuoCamera")
+        current.value="Cover Story"
+        activity.capture("GroupCamera")
+        framing.toggleLevel()
+        check(!Framing(activity).level)
+        framing.toggleLevel()
         host.pause().stop().destroy()
     }
 

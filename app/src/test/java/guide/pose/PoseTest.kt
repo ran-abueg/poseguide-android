@@ -5,10 +5,10 @@ import org.junit.Test
 
 class PoseTest {
     @Test fun collectionIntegrity() {
-        assertEquals(96,poses.size)
-        assertEquals(96,poses.distinctBy { it.name }.size)
-        assertEquals(96,poses.distinctBy { Triple(it.sheet,it.left,it.top) }.size)
-        CollectionType.entries.forEach { type ->
+        assertEquals(106,poses.size)
+        assertEquals(106,poses.distinctBy { it.name }.size)
+        assertEquals(106,poses.distinctBy { Triple(it.sheet,it.left,it.top) }.size)
+        CollectionType.entries.filterNot { it.multi }.forEach { type ->
             val results=filterPoses(type,null,"",null)
             assertEquals(if(type==CollectionType.Female) 53 else 43,results.size)
             Style.entries.forEach { style -> assertTrue(results.any { it.style==style }) }
@@ -19,7 +19,7 @@ class PoseTest {
             assertTrue(p.name,p.width*p.scale<=68.01f && p.height*p.scale<=80.01f)
             for (mirror in listOf(false,true)) {
                 val points=p.target(mirror)
-                if(p.style==Style.Portrait) assertTrue(points.size in 3..4) else assertEquals(12,points.size)
+                if(p.style==Style.Portrait) assertTrue(points.size in 3..4) else assertEquals(if(p.people>1) 5*p.people else 12,points.size)
                 assertTrue(p.name,points.all { it.x in 0f..75f && it.y in 0f..100f })
                 assertEquals(p.name,100,compare(points,points).score)
             }
@@ -54,7 +54,7 @@ class PoseTest {
         val props=filterPoses(null,null,"",null,propsOnly=true)
         assertEquals(12,props.size)
         assertTrue(props.all { !it.angle.isNullOrBlank() && it.props.isNotEmpty() })
-        for(type in CollectionType.entries) {
+        for(type in CollectionType.entries.filterNot { it.multi }) {
             assertEquals(6,props.count { it.collection==type })
             for(prop in Prop.entries) {
                 val selected=filterPoses(type,null,"",null,propsOnly=true,prop=prop)

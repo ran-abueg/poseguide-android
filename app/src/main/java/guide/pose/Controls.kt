@@ -31,6 +31,7 @@ fun flashModes(front:Boolean,hardware:Boolean)=when {
 }
 
 enum class Glyph(val path:String) {
+    Adjust("M3 6 H7 M11 6 H21 M3 12 H13 M17 12 H21 M3 18 H7 M11 18 H21 M9 4 A2 2 0 1 0 9.01 4 M15 10 A2 2 0 1 0 15.01 10 M9 16 A2 2 0 1 0 9.01 16"),
     Lock("M7 10 V7 A5 5 0 0 1 17 7 V10 M5 10 H19 V21 H5 Z M12 14 V17"),
     Unlock("M7 10 V7 A5 5 0 0 1 17 7 M5 10 H19 V21 H5 Z M12 14 V17"),
     Reset("M4 10 A8.5 8.5 0 1 1 6 18 M4 4 V10 H10"),
@@ -54,7 +55,7 @@ fun GlyphIcon(glyph:Glyph,label:String?,color:Color) {
 @Composable
 fun Tool(glyph:Glyph,text:String?,label:String,active:Boolean,enabled:Boolean,click:()->Unit) {
     val color=if(!enabled)Color.Gray else if(active)yellow else Color.White
-    Row(Modifier.defaultMinSize(44.dp,48.dp).clip(CircleShape).clickable(enabled=enabled,onClick=click)
+    Row(Modifier.defaultMinSize(42.dp,44.dp).bounce(enabled=enabled,onClick=click)
         .semantics { contentDescription=label; selected=active }.padding(horizontal=4.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
         GlyphIcon(glyph,null,color)
@@ -67,12 +68,12 @@ fun ZoomStrip(minZoom:Float,maxZoom:Float,zoom:Float,enabled:Boolean,modifier:Mo
     val presets=listOf(.5f,1f,2f,3f).filter { it in minZoom..maxZoom }
     if(!enabled || maxZoom<=1f) return
     val closest=presets.minByOrNull { abs(it-zoom) }
-    Row(modifier.padding(bottom=4.dp).background(Color.Black.copy(.55f),CircleShape)) {
+    Row(modifier.padding(bottom=4.dp).glass(dark=true)) {
         presets.forEach { x ->
             val active=x==closest
             val label=if(active) ((zoom*10).roundToInt()/10f).toString().removeSuffix(".0")+"×"
                 else x.toString().removeSuffix(".0")
-            Box(Modifier.size(43.dp).clip(CircleShape).clickable {select(x)}.semantics {
+            Box(Modifier.size(43.dp).bounce {select(x)}.padding(3.dp).background(if(active)Color.White.copy(.13f) else Color.Transparent,CircleShape).semantics {
                 contentDescription="Set zoom to $x"
             },contentAlignment=Alignment.Center) {
                 Text(label,fontSize=13.sp,color=if(active)yellow else Color.White)

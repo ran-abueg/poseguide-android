@@ -94,9 +94,15 @@ class MainActivity : ComponentActivity() {
 fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
                  sequence:List<String>, change:(String)->Unit, library:LibraryState,
                  framing:Framing=remember { Framing(activity) }, back:()->Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        CameraView(activity,pose,sample,sequence,change,library,framing,maxWidth/maxHeight,back)
+    }
+}
+
+@Composable
+private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,sequence:List<String>,
+                       change:(String)->Unit,library:LibraryState,framing:Framing,screenAspect:Float,back:()->Unit) {
     LaunchedEffect(pose.name,framing) { framing.select(pose) }
-    val metrics=activity.resources.displayMetrics
-    val screenAspect=minOf(metrics.widthPixels,metrics.heightPixels).toFloat()/maxOf(metrics.widthPixels,metrics.heightPixels)
     val aspect=framing.ratio.aspect(screenAspect)
     val frame by rememberUpdatedState(remember(pose,aspect,framing.placement) {
         GuideFrame(pose,aspect,framing.placement)
@@ -110,7 +116,7 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
     var customOpacity by remember { mutableStateOf<Float?>(null) }
     val opacity=customOpacity ?: when {
         pose.style==Style.Portrait -> .52f
-        pose.props.isNotEmpty() -> .70f
+        pose.props.isNotEmpty() || pose.people>1 -> .70f
         else -> .58f
     }
     var timer by remember { mutableIntStateOf(0) }
@@ -144,6 +150,7 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
     var maxZoom by remember(camera) { mutableFloatStateOf(if(sample==null) 1f else 3f) }
     var minZoom by remember(camera) { mutableFloatStateOf(1f) }
     var tracking by remember(camera) { mutableStateOf(true) }
+    LaunchedEffect(pose.people) { tracking=true }
     LaunchedEffect(pose,mirror,front,aspect,framing.placement,editing) {
         lastMatch=0L
         feedback=Feedback(null,if(tracking) "Line up with the guide" else "Line up manually")
@@ -153,14 +160,14 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
     if (sample==null) DisposableEffect(camera) {
         val worker=Executors.newSingleThreadExecutor()
         var active=true
-        val tracker=Tracker(activity.applicationContext,front) { points ->
+        val tracker=Tracker(activity.applicationContext,front,{ frame.pose.people }) { points ->
             main.execute {
                 if(active && !paused) {
                     val result=if(points==null) {
                         tracking=false
                         automatic=false
                         Feedback(null,"Tracking unavailable · line up manually")
-                    } else frame.match(target,frame.pose.matchingPoints(points))
+                    } else frame.match(target,frame.pose.observations(points))
                     feedback=result
                     lastMatch=if ((result.score ?: 0)>=90) android.os.SystemClock.elapsedRealtime() else 0L
                     if (automatic && lastMatch==0L && count>=0) count=-1
@@ -257,103 +264,124 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
             } catch(e:Exception) { saving=false; toast("Camera unavailable") }
         }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal=10.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().heightIn(min=54.dp),verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.SpaceBetween) {
-            IconButton(::leave,enabled=!saving) {
-                Icon(Icons.Default.KeyboardArrowLeft,"Back to library",Modifier.size(32.dp),tint=Color.White)
+    Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center) {
+        Box(Modifier.aspectRatio(aspect)) {
+            if(sample!=null) Image(sample,null,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+            else key(preview) { AndroidView({preview},Modifier.fillMaxSize()) }
+            Guide(pose,Modifier.fillMaxSize().alpha(opacity),frame=frame,mirror=mirror)
+            GridOverlay(framing.grid)
+            if(framing.level) LevelOverlay(activity,if(sample==null) null else
+                if(framing.grid==GridLines.Thirds) Tilt(-7f,6f) else Tilt(0f,0f))
+            if(!framing.locked && !busy && !framing.open) {
+                GuideGestures(framing,{touching=it}) { position ->
+                    if(sample==null && ready) {
+                        val point=preview.meteringPointFactory.createPoint(position.x,position.y)
+                        camera.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+                    }
+                }
             }
-            Tool(Glyph.Bolt,when(flash) { Flash.Auto->"A"; Flash.Screen->"S"; else->null },
-                "Flash: ${flash.name}",flash!=Flash.Off,!busy && ready && modes.size>1) {
-                val next=modes[(modes.indexOf(flash)+1)%modes.size]
-                try {
-                    if(sample==null) camera.imageCaptureFlashMode=next.mode
-                    flash=next
-                    toast("Flash: ${next.name}")
-                } catch(e:RuntimeException) { toast("Flash unavailable on this lens") }
+            if(count>0) Text(count.toString(),Modifier.align(Alignment.Center),fontSize=80.sp,color=Color.White)
+        }
+        // Keep controls out of the CameraX viewport calculation. The preview
+        // and photo share a crop even while a panel is open.
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to Color.Black.copy(.38f),.17f to Color.Transparent,
+            .73f to Color.Transparent,1f to Color.Black.copy(.57f))))
+        Column(Modifier.align(Alignment.TopCenter).padding(horizontal=12.dp,vertical=7.dp),
+            horizontalAlignment=Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.SpaceBetween) {
+                RoundButton(::leave,enabled=!saving,diameter=42.dp) {
+                    Icon(Icons.Default.Close,"Back",Modifier.size(21.dp),tint=Color.White)
+                }
+                Row(Modifier.widthIn(max=310.dp).weight(1f,fill=false).glass(dark=true)
+                    .padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.SpaceEvenly) {
+                    Tool(Glyph.Bolt,when(flash) { Flash.Auto->"A"; Flash.Screen->"S"; else->null },
+                        "Flash: ${flash.name}",flash!=Flash.Off,!busy && ready && modes.size>1) {
+                        val next=modes[(modes.indexOf(flash)+1)%modes.size]
+                        try {
+                            if(sample==null) camera.imageCaptureFlashMode=next.mode
+                            flash=next
+                            toast("Flash: ${next.name}")
+                        } catch(e:RuntimeException) { toast("Flash unavailable on this lens") }
+                    }
+                    Tool(Glyph.Timer,if(timer==0)null else "${timer}s","Timer: $timer seconds",timer>0,!busy) {
+                        automatic=false
+                        timer=when(timer){0->3;3->5;5->10;else->0}
+                    }
+                    FramingButton(framing,!busy)
+                    Tool(Glyph.Mirror,null,"Mirror guide",mirror,!busy) { mirror=!mirror }
+                    Tool(Glyph.Frame,null,"Automatic capture",automatic,!busy && tracking) {
+                        automatic=!automatic
+                        timer=0
+                        if(automatic) toast("Hold a 90% match to start a 3-second timer")
+                    }
+                }
             }
-            Tool(Glyph.Timer,if(timer==0)"Off" else "${timer}s","Timer: $timer seconds",timer>0,!busy) {
-                automatic=false
-                timer=when(timer){0->3;3->5;5->10;else->0}
-            }
-            FramingButton(framing,!busy)
-            Tool(Glyph.Mirror,null,"Mirror guide",mirror,!busy) { mirror=!mirror }
-            Tool(Glyph.Frame,"Auto","Automatic capture",automatic,!busy && tracking) {
-                automatic=!automatic
-                timer=0
-                if(automatic) toast("Hold a 90% match to start a 3-second timer")
+            if(!touching && !framing.open) {
+                val instruction=if(!failed) pose.tip else if(canFlip) "Try switching lenses" else "Camera unavailable"
+                TipButton(framing,instruction)
             }
         }
-        val wide=framing.ratio==PhotoRatio.Wide
-        val outside=wide || framing.ratio==PhotoRatio.Square
-        val instruction=if(!failed) pose.tip else if(canFlip) "Camera unavailable · try switching lenses" else "Camera unavailable"
         @Composable fun zoomView(modifier:Modifier) {
             ZoomStrip(minZoom,maxZoom,zoom,ready && !busy && !touching,modifier) {
                 if(sample==null) camera.setZoomRatio(it) else zoom=it
             }
         }
-        Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.Center,
+        val saved=pose.name in library.favorites
+        val index=sequence.indexOf(pose.name)
+        val canSwitch=sequence.size>1 && !busy
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal=12.dp,vertical=9.dp),
             horizontalAlignment=Alignment.CenterHorizontally) {
-            if(outside && framing.showTip && !framing.open) TipButton(framing,instruction)
-            Box(Modifier.weight(1f,fill=false).aspectRatio(aspect)
-                .clip(RoundedCornerShape(18.dp)).background(Color.Black)) {
-                if(sample!=null) Image(sample,null,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
-                else key(preview) { AndroidView({preview},Modifier.fillMaxSize()) }
-                Guide(pose,Modifier.fillMaxSize().alpha(opacity),frame=frame,mirror=mirror)
-                GridOverlay(framing.grid)
-                if(!framing.locked && !busy) {
-                    GuideGestures(framing,{touching=it}) { position ->
-                        if(sample==null && ready) {
-                            val point=preview.meteringPointFactory.createPoint(position.x,position.y)
-                            camera.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+            if(framing.open) {
+                FramingPanel(framing,screenAspect) {
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        RoundButton({library.toggle(pose.name)}) {
+                            Icon(if(saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                if(saved)"Remove favorite" else "Save pose",tint=if(saved)Color(0xffff4869) else Color.White)
                         }
+                        Text(pose.name,Modifier.weight(1f).padding(horizontal=8.dp),color=Color.White,
+                            fontSize=17.sp,fontWeight=FontWeight.SemiBold)
+                        Text("${index+1} / ${sequence.size}",color=Color.LightGray,fontSize=13.sp)
+                    }
+                    GuideRow(framing,opacity,!busy) {customOpacity=it}
+                }
+            } else {
+                val message=when {
+                    count>0 -> "Tap shutter to cancel"
+                    failed -> "Camera unavailable"
+                    touching || feedback.hint=="Line up with the guide" -> null
+                    else -> (feedback.score?.let { "$it%  ·  " } ?: "")+feedback.hint
+                }
+                if(message!=null) Text(message,Modifier.padding(bottom=6.dp).glass(dark=true)
+                    .padding(horizontal=14.dp,vertical=6.dp),fontSize=13.sp,letterSpacing=0.sp,
+                    color=if((feedback.score ?: 0)>=90) mint else Color.White)
+                Box(Modifier.fillMaxWidth().height(52.dp),contentAlignment=Alignment.Center) {
+                    RoundButton({change(sequence[(index+sequence.size-1)%sequence.size])},
+                        Modifier.align(Alignment.CenterStart),enabled=canSwitch,diameter=36.dp) {
+                        Icon(Icons.Default.KeyboardArrowLeft,"Previous pose",tint=if(canSwitch)Color.White else Color.Gray)
+                    }
+                    zoomView(Modifier)
+                    RoundButton({change(sequence[(index+1)%sequence.size])},
+                        Modifier.align(Alignment.CenterEnd),enabled=canSwitch,diameter=36.dp) {
+                        Icon(Icons.Default.KeyboardArrowRight,"Next pose",tint=if(canSwitch)Color.White else Color.Gray)
                     }
                 }
-                if((!outside || !framing.showTip) && !touching && !framing.open) {
-                    TipButton(framing,instruction,Modifier.align(Alignment.TopCenter))
+                Box(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),contentAlignment=Alignment.Center) {
+                    RoundButton({framing.open=true},Modifier.align(Alignment.CenterStart),enabled=!busy,diameter=48.dp) {
+                        GlyphIcon(Glyph.Adjust,"Guide, favorite and camera settings",Color.White)
+                    }
+                    Box(Modifier.size(76.dp).bounce(enabled=ready && !saving) {
+                        automatic=false
+                        count=if(count>0) -1 else timer
+                    }.border(3.dp,Color.White,CircleShape).padding(6.dp)
+                        .background(when { count>0->yellow; ready && !saving->Color.White;else->Color.Gray },CircleShape)
+                        .semantics { contentDescription=if(count>0)"Cancel timer" else "Take photo" })
+                    RoundButton({front=!front},Modifier.align(Alignment.CenterEnd),enabled=canFlip && !busy,diameter=48.dp) {
+                        GlyphIcon(Glyph.Flip,"Switch camera",if(canFlip) Color.White else Color.Gray)
+                    }
                 }
-                if(count>0) Text(count.toString(),Modifier.align(Alignment.Center),fontSize=80.sp,color=Color.White)
-                if(!outside && !framing.open) zoomView(Modifier.align(Alignment.BottomCenter))
-            }
-            if(outside) zoomView(Modifier.padding(top=4.dp))
-        }
-        if(framing.open) {
-            FramingPanel(framing,screenAspect)
-            return@Column
-        }
-        Text(if(touching) "Drag to move · pinch to resize" else if(count>0) "Tap the shutter to cancel" else if(failed)"Check your camera permissions"
-            else (feedback.score?.let { "$it%   ·   " } ?: "")+feedback.hint,
-            color=if((feedback.score ?: 0)>=90) mint else paper,fontSize=14.sp,letterSpacing=0.sp,
-            modifier=Modifier.padding(top=9.dp))
-        GuideRow(framing,opacity,!busy) {customOpacity=it}
-        val idx=sequence.indexOf(pose.name)
-        val canSwitch=sequence.size>1 && !busy
-        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.Center) {
-            IconButton({change(sequence[(idx+sequence.size-1)%sequence.size])},enabled=canSwitch) {
-                Icon(Icons.Default.KeyboardArrowLeft,"Previous pose")
-            }
-            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally) {
-                Text(pose.name,fontSize=18.sp,fontWeight=FontWeight.SemiBold,color=Color.White,letterSpacing=(-.3).sp)
-                Text("${idx+1} of ${sequence.size}",fontSize=12.sp,color=Color(0xffb4b4bb))
-            }
-            IconButton({change(sequence[(idx+1)%sequence.size])},enabled=canSwitch) {
-                Icon(Icons.Default.KeyboardArrowRight,"Next pose")
-            }
-        }
-        Box(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=10.dp),contentAlignment=Alignment.Center) {
-            val saved=pose.name in library.favorites
-            IconButton({library.toggle(pose.name)},Modifier.align(Alignment.CenterStart).background(Color(0xff28282c),CircleShape)) {
-                Icon(if(saved)Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    if(saved)"Remove favorite" else "Save pose",tint=if(saved)Color(0xffff4869) else Color.White)
-            }
-            Box(Modifier.size(76.dp).border(3.dp,Color.White,CircleShape).padding(6.dp)
-                .clip(if(count>0)RoundedCornerShape(15.dp) else CircleShape)
-                .background(when { count>0->yellow; ready && !saving->Color.White;else->Color.Gray })
-                .clickable(enabled=ready && !saving) { automatic=false; count=if(count>0) -1 else timer }
-                .semantics { contentDescription=if(count>0)"Cancel timer" else "Take photo" })
-            IconButton({front=!front},Modifier.align(Alignment.CenterEnd).background(Color(0xff28282c),CircleShape),enabled=canFlip && !busy) {
-                GlyphIcon(Glyph.Flip,"Switch camera",if(canFlip) Color.White else Color.Gray)
             }
         }
     }

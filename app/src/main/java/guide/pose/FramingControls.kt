@@ -1,6 +1,8 @@
 package guide.pose
 
 import androidx.compose.foundation.*
+import androidx.compose.animation.core.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -90,21 +92,19 @@ fun GuideGestures(framing:Framing, touching:(Boolean)->Unit, focus:(Offset)->Uni
 @Composable
 fun FramingButton(state:Framing,enabled:Boolean) {
     val accent=if(state.open || state.grid!=GridLines.Off) yellow else Color.White
-    Box(Modifier.size(50.dp,48.dp).clip(CircleShape).clickable(enabled=enabled) { state.open=!state.open }
+    Box(Modifier.size(49.dp,44.dp).bounce(enabled=enabled) { state.open=!state.open }
         .semantics { contentDescription="Photo ratio and grid, ${state.ratio.title}, ${state.grid.title}" },
         contentAlignment=Alignment.Center) {
         Text(state.ratio.shortName,color=if(enabled)accent else Color.Gray,fontWeight=FontWeight.SemiBold,
-            fontSize=13.sp,letterSpacing=0.sp,modifier=Modifier.border(1.3.dp,accent,RoundedCornerShape(6.dp))
-                .padding(horizontal=5.dp,vertical=2.dp))
+            fontSize=13.sp,letterSpacing=0.sp)
     }
 }
 
 @Composable
 private fun RowScope.Choice(title:String,active:Boolean,action:()->Unit,icon:@Composable (Color)->Unit) {
     val color=if(active) yellow else Color.White
-    Column(Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
-        .background(if(active)yellow.copy(.13f) else Color.Transparent)
-        .clickable(onClick=action).semantics { selected=active }.padding(vertical=7.dp),
+    Column(Modifier.weight(1f).padding(horizontal=2.dp).bounce(onClick=action)
+        .glass(dark=true,active=active).semantics { selected=active }.padding(vertical=7.dp),
         horizontalAlignment=Alignment.CenterHorizontally) {
         Box(Modifier.height(27.dp),contentAlignment=Alignment.Center) { icon(color) }
         Spacer(Modifier.height(4.dp))
@@ -114,12 +114,18 @@ private fun RowScope.Choice(title:String,active:Boolean,action:()->Unit,icon:@Co
 }
 
 @Composable
-fun FramingPanel(state:Framing,screenAspect:Float) {
-    Column(Modifier.fillMaxWidth().padding(vertical=6.dp).clip(RoundedCornerShape(24.dp))
-        .background(Color(0xff1c1c1e)).padding(horizontal=10.dp,vertical=6.dp)) {
+fun FramingPanel(state:Framing,screenAspect:Float,guide:@Composable ()->Unit) {
+    val entry=remember { Animatable(0f) }
+    LaunchedEffect(Unit) { entry.animateTo(1f,spring(dampingRatio=.86f,stiffness=380f)) }
+    Column(Modifier.fillMaxWidth().padding(vertical=6.dp).graphicsLayer {
+        translationY=(1f-entry.value)*52.dp.toPx()
+        alpha=entry.value.coerceIn(0f,1f)
+    }.glass(RoundedCornerShape(32.dp),dark=true)
+        .background(Color(0xad11131a)).verticalScroll(rememberScrollState()).padding(12.dp)) {
+        guide()
         Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth()) {
             Text("Photo ratio",modifier=Modifier.weight(1f).padding(start=8.dp),color=Color.White,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
-            TextButton({state.open=false}) { Text("Done",color=yellow,fontSize=16.sp) }
+            Text("Done",Modifier.bounce { state.open=false }.padding(12.dp),color=yellow,fontSize=16.sp)
         }
         Row(Modifier.fillMaxWidth()) {
             PhotoRatio.entries.forEach { item ->
@@ -135,6 +141,11 @@ fun FramingPanel(state:Framing,screenAspect:Float) {
             }
         }
         HorizontalDivider(Modifier.padding(horizontal=8.dp,vertical=8.dp),color=Color.White.copy(.13f))
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text("Level",Modifier.weight(1f).padding(start=8.dp),color=Color.White,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
+            Switch(checked=state.level,onCheckedChange={ state.toggleLevel() },
+                colors=SwitchDefaults.colors(checkedTrackColor=yellow,checkedThumbColor=Color.Black))
+        }
         Text("Grid",Modifier.padding(start=8.dp,bottom=5.dp),color=Color.White,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth()) {
             GridLines.entries.forEach { item ->
@@ -153,7 +164,7 @@ fun FramingPanel(state:Framing,screenAspect:Float) {
 fun GuideRow(state:Framing,opacity:Float,enabled:Boolean,set:(Float)->Unit) {
     val context=androidx.compose.ui.platform.LocalContext.current
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        IconButton({
+        RoundButton({
             state.locked=!state.locked
             android.widget.Toast.makeText(context,if(state.locked)"Guide locked · pinch to zoom camera"
                 else "Drag to move · pinch to resize guide",android.widget.Toast.LENGTH_SHORT).show()
@@ -164,7 +175,7 @@ fun GuideRow(state:Framing,opacity:Float,enabled:Boolean,set:(Float)->Unit) {
         Text("Guide",color=Color.White,fontSize=14.sp)
         ShadowSlider(opacity,set,Modifier.weight(1f).padding(horizontal=15.dp))
         Text("${(opacity*100).toInt()}%",color=Color.White,fontSize=14.sp)
-        IconButton({state.resetGuide()},enabled=enabled) {
+        RoundButton({state.resetGuide()},enabled=enabled) {
             GlyphIcon(Glyph.Reset,"Reset guide size and position",Color.White)
         }
     }
@@ -174,12 +185,11 @@ fun GuideRow(state:Framing,opacity:Float,enabled:Boolean,set:(Float)->Unit) {
 fun TipButton(state:Framing,instruction:String,modifier:Modifier=Modifier) {
     val visible=state.showTip
     Box(modifier.padding(horizontal=8.dp,vertical=3.dp)
-        .defaultMinSize(44.dp,44.dp).clip(RoundedCornerShape(22.dp))
-        .clickable { state.toggleTip() }
+        .defaultMinSize(44.dp,44.dp).bounce { state.toggleTip() }
         .semantics { contentDescription=if(visible) "Hide pose instructions" else "Show pose instructions" },
         contentAlignment=Alignment.Center) {
-        Row(Modifier.background(Color.Black.copy(.67f),RoundedCornerShape(19.dp))
-            .padding(horizontal=if(visible) 10.dp else 7.dp,vertical=6.dp),
+        Row(Modifier.glass(dark=true)
+            .padding(horizontal=if(visible) 17.dp else 9.dp,vertical=6.dp),
             verticalAlignment=Alignment.CenterVertically) {
             if(visible) Text(instruction,Modifier.weight(1f,fill=false).padding(end=6.dp),
                 fontSize=14.sp,lineHeight=18.sp,letterSpacing=0.sp,color=Color.White,textAlign=TextAlign.Center)

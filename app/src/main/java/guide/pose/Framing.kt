@@ -22,7 +22,7 @@ enum class GridLines(val title:String,val fraction:Float) {
 
 class Framing(context:Context) {
     private val prefs=context.getSharedPreferences("framing",Context.MODE_PRIVATE)
-    var ratio by mutableStateOf(PhotoRatio.entries.find { it.name==prefs.getString("ratio",null) } ?: PhotoRatio.Portrait)
+    var ratio by mutableStateOf(PhotoRatio.entries.find { it.name==prefs.getString("ratio",null) } ?: PhotoRatio.Full)
         private set
     var grid by mutableStateOf(GridLines.entries.find { it.name==prefs.getString("grid",null) } ?: GridLines.Off)
         private set
@@ -33,14 +33,28 @@ class Framing(context:Context) {
         prefs.edit().putBoolean("showTip",showTip).apply()
     }
 
+    var level by mutableStateOf(prefs.getBoolean("level",true))
+        private set
+    fun toggleLevel() {
+        level=!level
+        prefs.edit().putBoolean("level",level).apply()
+    }
+
     var open by mutableStateOf(false)
     var locked by mutableStateOf(false)
     // Keep manual adjustments across lens and aspect switches, but give each
     // newly selected pose its own starting composition.
-    private var initial=Placement()
+    private var composition=Placement()
+    private var group=false
+    // On long previews the controls float over the image. Start the figure
+    // between the tool strip and shutter and keep its full drag range.
+    private val initial get()=if(ratio==PhotoRatio.Full || ratio==PhotoRatio.Tall)
+        composition.copy(y=.48f+(composition.y-.54f)*.8f,zoom=composition.zoom*(if(group) .96f else .81f))
+        else composition
     var placement by mutableStateOf(initial)
     fun select(pose:Pose) {
-        initial=pose.composition
+        composition=pose.composition
+        group=pose.people>=3
         resetGuide()
     }
     fun resetGuide() {
@@ -49,7 +63,9 @@ class Framing(context:Context) {
     }
 
     fun select(value:PhotoRatio) {
+        val reset=placement==initial && !locked
         ratio=value
+        if(reset) placement=initial
         prefs.edit().putString("ratio",value.name).apply()
     }
     fun select(value:GridLines) {

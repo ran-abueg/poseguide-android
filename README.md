@@ -1,6 +1,6 @@
-# Pose Guide 0.5.0
+# Pose Guide 0.6.0
 
-A free portrait camera with 96 mannequin guides, offline pose matching and hands-free capture. Built with Kotlin, Compose, CameraX and MediaPipe. This is a debug prototype.
+A free portrait camera with 106 mannequin guides, offline pose matching and hands-free capture. Built with Kotlin, Compose, CameraX and MediaPipe. This is a debug prototype.
 
 ## Try it
 
@@ -10,21 +10,22 @@ The app uses portrait orientation on phones and tablets. The library expands fro
 
 1. Pick any pose. The Female and Male filters are just collections. Allow camera access and, on Android 8–9, storage access to save photos.
 2. Prop up the phone vertically. Tap the circular arrows to change lenses, tap the preview to focus and use the zoom presets to change magnification.
-3. For full-body poses, keep shoulders, wrists and ankles visible. For close-ups, frame your face and shoulders and include the hand if shown. Directions refer to the sides of the screen. Adjust Guide to change opacity.
+3. For full-body poses, keep shoulders, wrists and ankles visible. For close-ups, frame your face and shoulders and include the hand if shown. Directions refer to the sides of the screen. Tap the sliders at bottom left to adjust guide opacity, lock the guide or favorite a pose.
 4. Tap the shutter to save a clean photo to the gallery. Tap the timer to cycle through off, 3, 5 and 10 seconds. Tap the shutter during countdown to cancel.
-5. For one hands-free photo, turn on Auto. Hold a match of at least 90% for 1.5 seconds to start a three-second countdown. Losing alignment cancels that countdown. Turn Auto off to disarm it.
+5. For one hands-free photo, tap the target icon at the far right of the top strip to turn on Auto. Hold a match of at least 90% for 1.5 seconds to start a three-second countdown. Losing alignment cancels that countdown. Turn Auto off to disarm it.
 
 ## Frame a shot
 
-- Tap **3:4** in the top bar. Pick **1:1**, **3:4**, **9:16**, **Full** (the screen aspect ratio) or **Wide** (a horizontal 16:9 crop). Keep the phone upright. This badge always shows the current format.
-- In that panel, choose **Off**, **Rule of thirds** or **Golden ratio** and tap **Done**. The grid, instructions and guide only appear in the preview.
+- Tap the ratio in the top bar. New installations start on **Full**. Existing ratio preferences are preserved. Pick **1:1**, **3:4**, **9:16**, **Full** (the screen aspect ratio) or **Wide** (a horizontal 16:9 crop). Keep the phone upright. This badge always shows the current format.
+- In that panel, choose **Off**, **Rule of thirds** or **Golden ratio** and tap **Done**. The grid, instructions, level and guide only appear in the preview.
+- **Level** uses gravity or the accelerometer when available. The horizon line turns yellow when horizontal. Align the moving cross with the center mark until it turns yellow to square up the phone. Near a tabletop, only the cross is shown. Turn the level off in the sliders panel to hide both marks.
 - Drag anywhere on the preview to position the guide. Pinch with two fingers to resize it. Pose matching follows the adjusted guide. Keep its joints in view for automatic capture.
 - Tap the lock beside **Guide** to hold the guide steady and pinch to zoom the camera. Tap it again to edit. The curved arrow beside the percentage resets and unlocks the guide.
 - Tap the tip at the top to hide it. Tap the down arrow to show it again. Live alignment feedback stays visible. The app remembers the tip setting, ratio and grid between sessions.
 
 ## Browse and capture
 
-Use the search button or swipe the category row to find 22 sitting, 21 leaning, 24 standing, 13 floor, 10 walking and 6 close-up poses. The Female collection has 53 guides and Male has 43. The arrows next to the pose title cycle through your results. Mirror flips the guide and matching points.
+The library contains 96 solo, 6 duo and 4 group guides. Tap **Duo** for Couple, Besties or Bros. Tap **Group** for three or four people. Use the arrows beside zoom to cycle through your results. Mirror flips the guide and matching points.
 
 Tap **Props** and choose Handbag, Phone or Umbrella. Twelve guides include objects, with a recommended camera angle on each card. Try Street Tote or Archway Walk for extra headroom. Move the camera to the suggested height yourself. Reset restores the current guide’s suggested composition.
 
@@ -44,15 +45,19 @@ The first build needs an internet connection. Output is in app/build/outputs/apk
 
 CameraX uses the preview viewport for image analysis and photo capture. Framing.kt maps the adjustable guide and tracked points between the current crop and reference space. Pose.kt defines guide geometry and compares limb direction and joint displacement in preview coordinates. Tracker.kt analyzes cropped, upright frames on a worker thread and maps mirrored landmarks. Guide.kt draws the silhouettes separately from the camera output.
 
-The bundled [Pose Landmarker Lite model](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) comes from [Google MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker). The 96 generated mannequin illustrations use manually annotated joints. The build removes translucent matte pixels before packaging each guide, preserving the original landmarks. The generated garden scene is used only by the screenshot test.
+The bundled [Pose Landmarker Lite model](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) comes from [Google MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker). The 106 generated mannequin illustrations use manually annotated joints. The build removes translucent matte pixels before packaging each guide, preserving the original landmarks. The generated garden scene is used only by the screenshot test.
 
 ## Device checks before release
 
-Check framing against saved photos at all five ratios on both lenses. Verify hardware and selfie flash, front and rear framing, mirrored directions, permission denial, background/resume, timer cancellation, low light, gallery output and airplane mode. Scores are approximate and need calibration across body types and devices. Only one subject is supported. Occlusion in seated and folded poses can affect tracking. Debug builds are for testing.
+Check framing against saved photos at all five ratios on both lenses. Verify hardware and selfie flash, front and rear framing, mirrored directions, permission denial, background/resume, timer cancellation, low light, gallery output and airplane mode. Scores are approximate and need calibration across body types and devices. In duo and group modes the app requests two to four poses from MediaPipe. It sorts people by hip position from screen left to right and compares shoulder, hip and ankle centers and visible wrists. The lowest match determines the score. Missing subjects block automatic capture. Test on a real device with different arrangements, overlapping limbs and in low light. Detection can be slower with more people, and overlapping figures can affect tracking. Debug builds are for testing.
 
 ## Screenshots
 
-Android UI test renders. The camera examples use a simulated camera background. The tablet examples use an 800 × 1280 dp display.
+Android UI test renders. The camera examples use a simulated camera background and simulated level readings. The tablet examples use an 800 × 1280 dp display.
+
+<img src="docs/Duo.png" width="285" alt="Duo poses"> <img src="docs/Group.png" width="285" alt="Group poses">
+
+<img src="docs/DuoCamera.png" width="235" alt="Two-person guide"> <img src="docs/TrioCamera.png" width="235" alt="Three-person guide with tilted phone"> <img src="docs/GroupCamera.png" width="235" alt="Four-person guide">
 
 <img src="docs/Props.png" width="280" alt="Filter by accessory"> <img src="docs/Portrait.png" width="280" alt="Close-up pose collection">
 

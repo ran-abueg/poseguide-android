@@ -1,6 +1,7 @@
 package guide.pose
 
 import android.content.Context
+import androidx.compose.animation.core.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -37,8 +38,8 @@ class LibraryState(context:Context) {
 
 @Composable
 fun Heart(saved:Boolean, label:String, modifier:Modifier=Modifier, onClick:()->Unit) {
-    IconButton(onClick,modifier) {
-        Box(Modifier.size(32.dp).background(Color.White.copy(.88f),CircleShape),contentAlignment=Alignment.Center) {
+    RoundButton(onClick,modifier,dark=false,diameter=32.dp) {
+        Box(Modifier.size(32.dp),contentAlignment=Alignment.Center) {
             Icon(if(saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                 (if(saved)"Unsave " else "Save ")+label,Modifier.size(19.dp),tint=if(saved) Color(0xffff355c) else ink)
         }
@@ -55,9 +56,16 @@ private val palettes=listOf(
 @Composable
 fun PoseCard(pose:Pose,index:Int,saved:Boolean,toggle:()->Unit,choose:()->Unit) {
     val (a,b)=palettes[index%palettes.size]
-    val shape=RoundedCornerShape(22.dp)
-    Column(Modifier.clip(shape).background(Color.White).clickable(onClick=choose)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(.93f).background(Brush.verticalGradient(listOf(Color(a),Color(b))))) {
+    val shape=RoundedCornerShape(29.dp)
+    Column(Modifier.shadow(5.dp,shape,spotColor=Color(0xff7683a9)).bounce(shape=shape,compact=true,onClick=choose)
+        .background(Color.White.copy(.72f)).border(1.dp,Color.White.copy(.90f),shape)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(.93f).padding(3.dp).clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(Color(a),Color(b))))
+            .drawWithCache {
+                val light=Brush.radialGradient(listOf(Color.White.copy(.54f),Color.Transparent),
+                    Offset(size.width*.30f,size.height*.15f),size.height*.78f)
+                onDrawBehind { drawRect(light) }
+            }) {
             if(pose.style!=Style.Portrait) Canvas(Modifier.matchParentSize()) {
                 val center=Offset(size.width*.5f,size.height*.91f)
                 val radius=size.width*.34f
@@ -65,14 +73,14 @@ fun PoseCard(pose:Pose,index:Int,saved:Boolean,toggle:()->Unit,choose:()->Unit) 
                     drawCircle(Brush.radialGradient(listOf(Color.Black.copy(.22f),Color.Transparent),center,radius),radius,center)
                 }
             }
-            Guide(pose,Modifier.fillMaxSize().padding(start=12.dp,end=12.dp,top=12.dp,bottom=16.dp))
+            Guide(pose,Modifier.fillMaxSize().padding(start=10.dp,end=10.dp,top=if(pose.people>1) 23.dp else 12.dp,bottom=13.dp))
             Heart(saved,pose.name,Modifier.align(Alignment.TopEnd),toggle)
         }
         Row(Modifier.fillMaxWidth().padding(start=13.dp,end=10.dp,top=10.dp,bottom=12.dp),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(pose.name,color=ink,fontWeight=FontWeight.SemiBold,fontSize=16.sp,letterSpacing=(-.35).sp,
                     maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(pose.angle ?: pose.style.label,color=Color(0xff676a74),fontSize=13.sp,letterSpacing=0.sp)
+                Text(pose.series?.label ?: pose.angle ?: pose.style.label,color=Color(0xff676a74),fontSize=13.sp,letterSpacing=0.sp)
             }
             Icon(Icons.Default.KeyboardArrowRight,null,tint=Color(0xffa1a4ac),modifier=Modifier.size(20.dp))
         }
@@ -81,16 +89,24 @@ fun PoseCard(pose:Pose,index:Int,saved:Boolean,toggle:()->Unit,choose:()->Unit) 
 
 @Composable
 private fun Collections(selected:CollectionType?, select:(CollectionType?)->Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min=39.dp).clip(RoundedCornerShape(12.dp))
-        .background(Color(0xffe7e8ee)).padding(3.dp)) {
-        (listOf(null)+CollectionType.entries).forEach { option ->
-            val active=selected==option
-            val shape=RoundedCornerShape(9.dp)
-            Box(Modifier.weight(1f).then(if(active) Modifier.shadow(2.dp,shape).background(Color.White,shape) else Modifier)
-                .clip(shape).clickable { select(option) }.semantics { this.selected=active }.padding(vertical=7.dp),
-                contentAlignment=Alignment.Center) {
-                Text(option?.name ?: "All poses",fontSize=14.sp,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Medium,
-                    letterSpacing=(-.2).sp,color=ink)
+    val options=listOf(null)+CollectionType.entries
+    val position by animateFloatAsState(options.indexOf(selected).toFloat(),
+        spring(dampingRatio=.78f,stiffness=460f),label="Collection")
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(CircleShape)
+        .background(Brush.verticalGradient(listOf(Color(0x25545d89),Color(0x0d53618a))))
+        .border(1.dp,Color.White.copy(.76f),CircleShape).padding(4.dp)) {
+        val width=maxWidth/options.size
+        Box(Modifier.offset { IntOffset((width.toPx()*position).toInt(),0) }
+            .width(width).height(41.dp).glass())
+        Row(Modifier.fillMaxWidth()) {
+            options.forEach { option ->
+                val active=selected==option
+                Box(Modifier.weight(1f).height(41.dp).bounce { select(option) }
+                    .semantics { this.selected=active },contentAlignment=Alignment.Center) {
+                    Text(option?.name ?: "All",fontSize=if(width<64.dp) 12.sp else 14.sp,
+                        fontWeight=if(active)FontWeight.Bold else FontWeight.Medium,
+                        maxLines=1,letterSpacing=(-.3).sp,color=if(active)blue else ink)
+                }
             }
         }
     }
@@ -98,9 +114,9 @@ private fun Collections(selected:CollectionType?, select:(CollectionType?)->Unit
 
 @Composable
 private fun FilterChip(label:String,active:Boolean,select:()->Unit) {
-    Box(Modifier.heightIn(min=44.dp).clip(CircleShape).clickable(onClick=select).semantics { selected=active }
-        .padding(vertical=5.dp).background(if(active)blue else Color.White,CircleShape)
-        .padding(horizontal=15.dp,vertical=7.dp),contentAlignment=Alignment.Center) {
+    Box(Modifier.heightIn(min=46.dp).bounce(onClick=select).semantics { selected=active }
+        .padding(vertical=4.dp).glass(active=active,depth=2.dp)
+        .padding(horizontal=15.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
         Text(label,color=if(active)Color.White else ink,fontSize=14.sp,fontWeight=FontWeight.Medium)
     }
 }
@@ -112,24 +128,32 @@ fun Library(library:LibraryState, initialCollection:CollectionType?=null, initia
     var style by rememberSaveable { mutableStateOf(initialStyle) }
     var propsOnly by rememberSaveable { mutableStateOf(initialProps) }
     var prop by rememberSaveable { mutableStateOf<Prop?>(null) }
+    var series by rememberSaveable { mutableStateOf<Series?>(null) }
     var savedOnly by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val focus=LocalFocusManager.current
     val saved=if(savedOnly) library.favorites else null
-    val results=remember(collection,style,query,saved,propsOnly,prop) {
-        filterPoses(collection,style,query,saved,propsOnly,prop)
+    val results=remember(collection,style,query,saved,propsOnly,prop,series) {
+        filterPoses(collection,style,query,saved,propsOnly,prop,series)
     }
-    fun chooseStyle(value:Style?) { style=value; propsOnly=false; prop=null }
+    fun chooseStyle(value:Style?) { style=value; propsOnly=false; prop=null; series=null }
     fun reset() { collection=null;chooseStyle(null);query="";search=false }
     BackHandler(search || savedOnly) {
         if(search) { query=""; search=false } else { savedOnly=false;reset() }
     }
-    Column(Modifier.fillMaxSize().background(paper).imePadding()) {
-        Row(Modifier.padding(start=18.dp,end=8.dp,top=8.dp,bottom=12.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xffe7efff),paper,Color(0xffedf3fa))))
+        .drawWithCache {
+            val glow=Brush.radialGradient(listOf(Color(0x91e5d2ff),Color.Transparent),
+                Offset(size.width*.91f,0f),size.width*.82f)
+            val aqua=Brush.radialGradient(listOf(Color(0x855fe4ef),Color.Transparent),
+                Offset(0f,size.height*.32f),size.width*.69f)
+            onDrawBehind { drawRect(glow);drawRect(aqua) }
+        }.imePadding()) {
+        Row(Modifier.padding(start=18.dp,end=12.dp,top=8.dp,bottom=10.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             if(search) {
                 val request=remember { FocusRequester() }
-                BasicTextField(query,{query=it},Modifier.weight(1f).background(Color(0xffe7e8ee),RoundedCornerShape(13.dp))
+                BasicTextField(query,{query=it},Modifier.weight(1f).glass()
                     .focusRequester(request).padding(11.dp),singleLine=true,textStyle=TextStyle(color=ink,fontSize=16.sp),
                     cursorBrush=SolidColor(blue),decorationBox={ field ->
                         Row(verticalAlignment=Alignment.CenterVertically) {
@@ -144,26 +168,39 @@ fun Library(library:LibraryState, initialCollection:CollectionType?=null, initia
                 LaunchedEffect(Unit) {request.requestFocus()}
                 TextButton({search=false;query=""}) {Text("Cancel",color=blue,fontSize=16.sp)}
             } else {
-                Text(if(savedOnly)"Favorites" else "Pose Library",Modifier.weight(1f),color=ink,fontSize=32.sp,
+                Text(if(savedOnly)"Favorites" else "Pose Library",Modifier.weight(1f),color=ink,fontSize=31.sp,
                     fontWeight=FontWeight.Bold,letterSpacing=(-1.2).sp)
-                IconButton({search=true}) {
-                    Icon(Icons.Default.Search,"Search",Modifier.size(39.dp).background(Color.White,CircleShape).padding(8.dp),tint=ink)
+                RoundButton({search=true},dark=false) {
+                    Icon(Icons.Default.Search,"Search",Modifier.size(23.dp),tint=ink)
                 }
-                IconButton({savedOnly=!savedOnly;reset()}) {
+                RoundButton({savedOnly=!savedOnly;reset()},dark=false) {
                     Icon(if(savedOnly)Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                         if(savedOnly)"Show library" else "Show favorites",
-                        Modifier.size(39.dp).background(Color.White,CircleShape).padding(9.dp),
+                        Modifier.size(21.dp),
                         tint=if(savedOnly)Color(0xffff355c) else ink)
                 }
             }
         }
-        Box(Modifier.padding(horizontal=16.dp)) { Collections(collection) { collection=it } }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=8.dp),
-            horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            FilterChip("All",style==null && !propsOnly) { chooseStyle(null) }
-            FilterChip("Props",propsOnly) { style=null; propsOnly=true }
-            Style.entries.forEach { option ->
-                FilterChip(option.label,style==option) { chooseStyle(option) }
+        Box(Modifier.padding(horizontal=14.dp)) {
+            Collections(collection) {
+                if(it!=collection && (it?.multi==true || collection?.multi==true)) chooseStyle(null)
+                collection=it
+            }
+        }
+        key(collection?.takeIf { it.multi }) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=8.dp),
+                horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                FilterChip("All",style==null && !propsOnly && series==null) { chooseStyle(null) }
+                if(collection?.multi==true) {
+                    Series.entries.filter { it.collection==collection }.forEach { item ->
+                        FilterChip(item.label,series==item) { series=item }
+                    }
+                } else {
+                    FilterChip("Props",propsOnly) { style=null; propsOnly=true }
+                    Style.entries.forEach { option ->
+                        FilterChip(option.label,style==option) { chooseStyle(option) }
+                    }
+                }
             }
         }
         if(propsOnly) {
@@ -171,8 +208,7 @@ fun Library(library:LibraryState, initialCollection:CollectionType?=null, initia
                 horizontalArrangement=Arrangement.SpaceEvenly) {
                 (listOf(null)+Prop.entries).forEach { item ->
                     val active=prop==item
-                    Box(Modifier.weight(1f).heightIn(min=44.dp).clip(RoundedCornerShape(12.dp))
-                        .clickable { prop=item }.semantics { selected=active },contentAlignment=Alignment.Center) {
+                    Box(Modifier.weight(1f).heightIn(min=44.dp).bounce { prop=item }.semantics { selected=active },contentAlignment=Alignment.Center) {
                         Text(item?.name ?: "All props",fontSize=14.sp,letterSpacing=0.sp,
                             color=if(active)blue else ink,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
                         if(active) Box(Modifier.align(Alignment.BottomCenter).size(32.dp,3.dp).background(blue,CircleShape))
@@ -188,7 +224,7 @@ fun Library(library:LibraryState, initialCollection:CollectionType?=null, initia
                 TextButton({reset();savedOnly=false}) {Text("Browse all poses",color=blue)}
             }
         }
-        key(collection,style,query,savedOnly,propsOnly,prop) {
+        key(collection,style,query,savedOnly,propsOnly,prop,series) {
             val columns=(LocalConfiguration.current.screenWidthDp / 200).coerceAtLeast(2)
             LazyVerticalGrid(GridCells.Fixed(columns),contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=18.dp),
                 horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {

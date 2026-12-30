@@ -337,12 +337,64 @@ private val portraits = listOf(
         1020, 514, 1534, 1020, 1087,929,1465,924, 1325,622)
 )
 
+// Each person, from screen left to right: shoulder midpoint, hip midpoint,
+// ankle midpoint and two wrists. A hidden wrist is optional at runtime.
+private val together = listOf(
+    pose(Sheet.Duos, Duo, Standing, "Side by Side", "Stand close. Rest a head on a shoulder and cross the outside foot",
+        106,1,364,497,
+        202,98,201,220,185,451,154,216,314,109,
+        283,133,284,225,304,446,247,212,335,250).copy(series=Series.Couple),
+    pose(Sheet.Duos, Duo, Walking, "In Sync", "Hold hands in the middle and take a small step toward the camera",
+        591,4,918,494,
+        676,134,675,222,683,429,612,245,750,242,
+        832,107,833,226,834,427,756,237,895,236).copy(series=Series.Couple),
+    pose(Sheet.Duos, Duo, Standing, "Double Wave", "Lean your heads together and stretch your outside arms up",
+        1107,1,1447,494,
+        1238,130,1235,226,1215,445,1141,39,1346,192,
+        1312,132,1318,228,1335,444,1210,189,1407,38).copy(series=Series.Besties),
+    pose(Sheet.Duos, Duo, Standing, "Back to Back", "Touch shoulders, fold your arms and soften one knee",
+        115,528,356,1019,
+        208,633,192,739,184,971,195,674,161,669,
+        273,633,286,739,280,971,325,668,297,676).copy(series=Series.Besties),
+    pose(Sheet.Duos, Duo, Walking, "Catch Up", "Walk together. Turn toward each other as you talk",
+        592,517,927,1016,
+        683,624,684,743,676,950,637,737,732,736,
+        838,623,836,737,835,950,784,669,885,729).copy(series=Series.Bros),
+    pose(Sheet.Duos, Duo, Standing, "Good Company", "Link shoulders. Keep one hand in a pocket and give a thumbs-up",
+        1127,519,1427,1015,
+        1228,618,1222,742,1200,970,1174,732,1373,602,
+        1336,628,1338,746,1343,971,1284,764,1366,669).copy(series=Series.Bros),
+    pose(Sheet.Groups, Group, Standing, "Center Stage", "Sit cross-legged in the middle. Flank the stool at different angles",
+        13,8,562,640,
+        184,128,115,273,82,503,168,302,151,245,
+        300,275,263,412,324,561,357,370,330,255,
+        429,130,446,285,408,551,412,49,484,235).copy(series=Series.Trio),
+    pose(Sheet.Groups, Group, Standing, "Low Key", "Squat in front. Stand wide on one side and cross ankles on the other",
+        604,5,1225,623,
+        796,138,758,265,735,546,773,163,745,182,
+        942,319,948,470,927,570,915,432,968,430,
+        1099,125,1113,265,1111,534,1049,83,1171,256).copy(series=Series.Trio),
+    pose(Sheet.Groups, Group, Standing, "Cover Story", "Stagger your feet. Fold arms in front and link shoulders behind",
+        21,650,582,1250,
+        134,770,142,914,144,1161,94,906,213,828,
+        256,808,260,941,233,1174,284,846,217,832,
+        355,760,354,905,319,1169,334,690,415,749,
+        468,757,470,919,490,1110,409,756,524,902).copy(series=Series.Four),
+    pose(Sheet.Groups, Group, Standing, "All Together", "Lunge, stand tall, lean forward and stretch back from left to right",
+        550,654,1253,1249,
+        793,830,748,979,709,1174,681,704,836,990,
+        940,758,910,896,932,1182,924,737,963,961,
+        1013,870,1090,941,1049,1180,1027,1013,1062,1009,
+        1131,764,1192,905,1143,1171,1105,713,1160,701).copy(series=Series.Four)
+)
+
 // Mix collections and compositions on the first screen. Filtering keeps the order.
 val poses: List<Pose> = run {
-    val groups = listOf(fprops, mprops, daily, portraits, fstudio, mstreet, flean, mstudio,
+    val groups = listOf(fprops, mprops, together, daily, portraits, fstudio, mstreet, flean, mstudio,
         fstreet, mlean, fsit, msit, originals.take(3), originals.drop(3))
     val all = groups.flatten()
-    val featured = listOf("Street Tote", "First Rain", "Selfie Seat", "Archway Walk",
+    val featured = listOf("Street Tote", "Side by Side", "First Rain", "All Together",
+        "Selfie Seat", "Archway Walk", "Double Wave", "Cover Story",
         "Step Seat", "Quiet Turn", "Hair Sweep", "Walk Away",
         "Chin Rest", "Hand in Pocket", "Side Push", "Photo Booth",
         "Lotus", "Chair Forward", "Rail Lean", "Pocket Walk", "Balcony", "Floor Pause",
@@ -352,7 +404,7 @@ val poses: List<Pose> = run {
 }
 
 fun filterPoses(collection:CollectionType?, style:Style?, query:String, saved:Set<String>?,
-                propsOnly:Boolean=false, prop:Prop?=null): List<Pose> {
+                propsOnly:Boolean=false, prop:Prop?=null, series:Series?=null): List<Pose> {
     val terms = query.trim().lowercase().split(Regex("\\s+"))
     return poses.filter { pose ->
         (collection==null || pose.collection==collection) &&
@@ -360,6 +412,7 @@ fun filterPoses(collection:CollectionType?, style:Style?, query:String, saved:Se
         (saved==null || pose.name in saved) &&
         (!propsOnly || pose.props.isNotEmpty()) &&
         (prop==null || prop in pose.props) &&
+        (series==null || pose.series==series) &&
         terms.all { term ->
             when(term) {
                 "man","men","male","guy" -> pose.collection==CollectionType.Male
