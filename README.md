@@ -3,9 +3,10 @@
 A free Android camera with 106 mannequin guides, offline pose matching and hands-free capture. Built with Kotlin, Compose, CameraX and MediaPipe. This is a debug prototype.
 
 ## Try it
-n[Download PoseGuide 0.8.0 Preview for Android 8+](https://raw.githubusercontent.com/ran-abueg/poseguide-android/53fa7f0f0e131de7fe8090694e5bc5492b935c2b/PoseGuide-0.8.0-Preview.apk). This debug build installs alongside PoseGuide. Open **PoseGuide Preview** to test the new camera and gallery.
 
-Use `./gradlew -PposePreview assembleDebug` to install a separate **PoseGuide Preview** alongside an existing build signed with another key. The preview keeps separate app preferences. Standard builds retain the original package name.
+[Download PoseGuide 0.8.0 Preview for Android 8+](https://raw.githubusercontent.com/ran-abueg/poseguide-android/53fa7f0f0e131de7fe8090694e5bc5492b935c2b/PoseGuide-0.8.0-Preview.apk). This debug build installs alongside PoseGuide. Open **PoseGuide Preview** to test the new camera and gallery.
+
+Use `./gradlew -PposePreview assembleDebug` to build a separate **PoseGuide Preview** alongside an existing build signed with another key. The preview keeps separate app preferences. Standard builds retain the original package name.
 
 For the previously published build, download [Pose Guide.apk](https://raw.githubusercontent.com/ran-abueg/poseguide-android/downloads/Pose%20Guide.apk) for Android 8 or newer. This is a debug build. Open the file and allow installation from the download app if prompted. Alternatively use `adb install -r "Pose Guide.apk"` with a connected phone.
 
