@@ -33,6 +33,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import android.net.Uri
+import androidx.compose.animation.core.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -100,15 +106,16 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
                  sequence:List<String>, change:(String)->Unit, library:LibraryState,
-                 framing:Framing=remember { Framing(activity) }, back:()->Unit) {
+                 framing:Framing=remember { Framing(activity) }, sampleRotation:Int=0, back:()->Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        CameraView(activity,pose,sample,sequence,change,library,framing,maxWidth/maxHeight,back)
+        CameraView(activity,pose,sample,sequence,change,library,framing,maxWidth/maxHeight,
+            if(sample==null) rememberControlRotation(activity) else sampleRotation,back)
     }
 }
 
 @Composable
 private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,sequence:List<String>,
-                       change:(String)->Unit,library:LibraryState,framing:Framing,screenAspect:Float,back:()->Unit) {
+                       change:(String)->Unit,library:LibraryState,framing:Framing,screenAspect:Float,rotation:Int,back:()->Unit) {
     LaunchedEffect(pose.name,framing) { framing.select(pose) }
     val landscape=screenAspect>1f
     LaunchedEffect(landscape,framing) { framing.orient(landscape) }
@@ -117,7 +124,30 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
         GuideFrame(pose,aspect,framing.placement)
     })
     var touching by remember { mutableStateOf(false) }
-    val editing=framing.open || touching
+    var reviewing by rememberSaveable { mutableStateOf(false) }
+    var incoming by remember { mutableStateOf<Uri?>(null) }
+    var photos by remember { mutableStateOf<List<Uri>?>(null) }
+    var galleryFailed by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    DisposableEffect(activity) {
+        val observer=LifecycleEventObserver { _,event ->
+            if(event==Lifecycle.Event.ON_RESUME) refresh++
+        }
+        activity.lifecycle.addObserver(observer)
+        onDispose { activity.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(refresh,reviewing,incoming) {
+        if(sample==null && incoming==null) {
+            galleryFailed=false
+            try {
+                photos=withContext(Dispatchers.IO) { readCaptures(activity.contentResolver) }
+            } catch(e:RuntimeException) {
+                if(e is kotlinx.coroutines.CancellationException) throw e
+                galleryFailed=true
+            }
+        }
+    }
+    val editing=framing.open || touching || reviewing
     val paused by rememberUpdatedState(editing)
     var mirror by rememberSaveable { mutableStateOf(false) }
     val target by rememberUpdatedState(remember(pose,mirror) { pose.target(mirror) })
@@ -133,9 +163,10 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
     var saving by remember { mutableStateOf(false) }
     var automatic by remember { mutableStateOf(false) }
     var lastMatch by remember { mutableLongStateOf(0L) }
-    val busy = count>=0 || saving
+    val busy = count>=0 || saving || incoming!=null
     fun leave() {
-        if(framing.open) framing.open=false
+        if(reviewing) reviewing=false
+        else if(framing.open) framing.open=false
         else if(count>=0) { count=-1; automatic=false }
         else if(!saving) back()
     }
@@ -168,7 +199,7 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
     }
     var failed by remember(camera) { mutableStateOf(false) }
     fun toast(message:String) = Toast.makeText(activity,message,Toast.LENGTH_SHORT).show()
-    if (sample==null) DisposableEffect(camera) {
+    if (sample==null && !reviewing) DisposableEffect(camera) {
         val worker=Executors.newSingleThreadExecutor()
         var active=true
         val tracker=Tracker(activity.applicationContext,front,{ frame.pose.people },backdrop={ bitmap ->
@@ -230,6 +261,7 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
         },main)
         onDispose {
             active=false
+            ready=false
             preview.previewStreamState.removeObserver(observer)
             camera.zoomState.removeObserver(zoomObserver)
             camera.clearImageAnalysisAnalyzer()
@@ -238,6 +270,10 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
             worker.execute { tracker.close() }
             worker.shutdown()
         }
+    }
+    if(reviewing) {
+        OrientedControls(rotation) { PhotoGallery(photos,galleryFailed) { reviewing=false } }
+        return
     }
     fun freshMatch() = !paused && android.os.SystemClock.elapsedRealtime()-lastMatch < 800L && lastMatch>0
     LaunchedEffect(automatic,ready,front,pose,mirror,editing,aspect,framing.placement,(feedback.score ?: 0)>=90,busy) {
@@ -270,7 +306,11 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
                 camera.takePicture(options,main,object:ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                         saving=false
-                        toast("Saved to gallery")
+                        incoming=output.savedUri
+                        if(incoming==null) {
+                            refresh++
+                            toast("Photo saved")
+                        }
                     }
                     override fun onError(error: ImageCaptureException) {
                         saving=false
@@ -299,135 +339,148 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
                     }
                 }
             }
-            if(count>0) Text(count.toString(),Modifier.align(Alignment.Center),fontSize=80.sp,color=Color.White)
+            val shutterPulse=remember { Animatable(0f) }
+            LaunchedEffect(saving) {
+                if(saving) shutterPulse.snapTo(.32f)
+                shutterPulse.animateTo(0f,tween(190))
+            }
+            Canvas(Modifier.fillMaxSize()) { drawRect(Color.White,alpha=shutterPulse.value) }
+            if(count>0) Text(count.toString(),Modifier.align(Alignment.Center).rotate(rotation.toFloat()),fontSize=80.sp,color=Color.White)
         }
-        // The controls never change the CameraX viewport or the saved crop.
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to Color.Black.copy(.23f),.18f to Color.Transparent,
-            .72f to Color.Transparent,1f to Color.Black.copy(.32f))))
-        val saved=pose.name in library.favorites
-        val index=sequence.indexOf(pose.name)
-        val canSwitch=sequence.size>1 && !busy
-        if(framing.open) {
-            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { framing.open=false } })
-            Box(Modifier.align(if(landscape) Alignment.CenterEnd else Alignment.BottomCenter)
-                .padding(12.dp)) {
-                FramingPanel(framing,screenAspect,glass,header={
-                    RoundButton({library.toggle(pose.name)}) {
-                        Icon(if(saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            if(saved)"Remove favorite" else "Save pose",tint=if(saved)Color(0xffff4869) else Color.White)
-                    }
-                    Text(pose.name,Modifier.weight(1f).padding(horizontal=6.dp),color=Color.White,
-                        fontSize=17.sp,fontWeight=FontWeight.SemiBold)
-                    Text("${index+1} / ${sequence.size}",color=Color.White.copy(.85f),fontSize=13.sp)
-                }) {
-                    GuideRow(framing,opacity,!busy) {customOpacity=it}
-                }
-            }
-        } else {
-            @Composable fun closeCamera() {
-                RoundButton(::leave,enabled=!saving,diameter=44.dp) {
-                    Icon(Icons.Default.Close,"Back",Modifier.size(21.dp),tint=Color.White)
-                }
-            }
-            @Composable fun tools() {
-                Tool(Glyph.Bolt,when(flash) { Flash.Auto->"A"; Flash.Screen->"S"; else->null },
-                    "Flash: ${flash.name}",flash!=Flash.Off,!busy && ready && modes.size>1) {
-                    val next=modes[(modes.indexOf(flash)+1)%modes.size]
-                    try {
-                        if(sample==null) camera.imageCaptureFlashMode=next.mode
-                        flash=next
-                        toast("Flash: ${next.name}")
-                    } catch(e:RuntimeException) { toast("Flash unavailable on this lens") }
-                }
-                Tool(Glyph.Timer,if(timer==0)null else "${timer}s","Timer: $timer seconds",timer>0,!busy) {
-                    automatic=false
-                    timer=when(timer){0->3;3->5;5->10;else->0}
-                }
-                FramingButton(framing,screenAspect,!busy)
-                Tool(Glyph.Mirror,null,"Mirror guide",mirror,!busy) { mirror=!mirror }
-                Tool(Glyph.Frame,null,"Automatic capture",automatic,!busy && tracking) {
-                    automatic=!automatic
-                    timer=0
-                    if(automatic) toast("Hold a 90% match to start a 3-second timer")
-                }
-            }
-            @Composable fun instructions() {
-                if(!touching) TipButton(framing,if(!failed) pose.tip else if(canFlip) "Try switching lenses" else "Camera unavailable")
-            }
-            @Composable fun navigation(modifier:Modifier) {
-                Column(modifier.widthIn(max=460.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                    val message=when {
-                        count>0 -> "Tap shutter to cancel"
-                        failed -> "Camera unavailable"
-                        touching || feedback.hint=="Line up with the guide" -> null
-                        else -> (feedback.score?.let { "$it%  ·  " } ?: "")+feedback.hint
-                    }
-                    if(message!=null) Text(message,Modifier.padding(bottom=4.dp).glass(dark=true)
-                        .padding(horizontal=14.dp,vertical=6.dp),fontSize=13.sp,letterSpacing=0.sp,
-                        color=if((feedback.score ?: 0)>=90) mint else Color.White)
-                    Box(Modifier.fillMaxWidth().height(52.dp),contentAlignment=Alignment.Center) {
-                        RoundButton({change(sequence[(index+sequence.size-1)%sequence.size])},
-                            Modifier.align(Alignment.CenterStart),enabled=canSwitch,diameter=40.dp) {
-                            Icon(Icons.Default.KeyboardArrowLeft,"Previous pose",tint=if(canSwitch)Color.White else Color.Gray)
+        OrientedControls(rotation) {
+            val controlAspect=if(rotation%180==0) screenAspect else 1f/screenAspect
+            val wide=controlAspect>1f
+            // The controls never change the CameraX viewport or the saved crop.
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                0f to Color.Black.copy(.23f),.18f to Color.Transparent,
+                .72f to Color.Transparent,1f to Color.Black.copy(.32f))))
+            val saved=pose.name in library.favorites
+            val index=sequence.indexOf(pose.name)
+            val canSwitch=sequence.size>1 && !busy
+            if(framing.open) {
+                Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { framing.open=false } })
+                Box(Modifier.align(if(wide) Alignment.CenterEnd else Alignment.BottomCenter)
+                    .padding(12.dp)) {
+                    FramingPanel(framing,controlAspect,glass,header={
+                        RoundButton({library.toggle(pose.name)}) {
+                            Icon(if(saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                if(saved)"Remove favorite" else "Save pose",tint=if(saved)Color(0xffff4869) else Color.White)
                         }
-                        ZoomStrip(minZoom,maxZoom,zoom,ready && !busy && !touching,Modifier) {
-                            if(sample==null) camera.setZoomRatio(it) else zoom=it
-                        }
-                        RoundButton({change(sequence[(index+1)%sequence.size])},
-                            Modifier.align(Alignment.CenterEnd),enabled=canSwitch,diameter=40.dp) {
-                            Icon(Icons.Default.KeyboardArrowRight,"Next pose",tint=if(canSwitch)Color.White else Color.Gray)
-                        }
+                        Text(pose.name,Modifier.weight(1f).padding(horizontal=6.dp),color=Color.White,
+                            fontSize=17.sp,fontWeight=FontWeight.SemiBold)
+                        Text("${index+1} / ${sequence.size}",color=Color.White.copy(.85f),fontSize=13.sp)
+                    }) {
+                        GuideRow(framing,opacity,!busy) {customOpacity=it}
                     }
                 }
-            }
-            @Composable fun captureControls(modifier:Modifier) {
-                Box(modifier,contentAlignment=Alignment.Center) {
-                    RoundButton({framing.open=true},Modifier.align(if(landscape) Alignment.TopCenter else Alignment.CenterStart),
-                        enabled=!busy,diameter=48.dp) {
-                        GlyphIcon(Glyph.Adjust,"Guide, favorite and camera settings",Color.White)
-                    }
-                    Box(Modifier.size(76.dp).bounce(enabled=ready && !saving) {
-                        automatic=false
-                        count=if(count>0) -1 else timer
-                    }.border(2.5.dp,Color.White,CircleShape).padding(6.dp)
-                        .background(when { count>0->yellow; ready && !saving->Color.White;else->Color.Gray },CircleShape)
-                        .semantics { contentDescription=if(count>0)"Cancel timer" else "Take photo" })
-                    RoundButton({front=!front},Modifier.align(if(landscape) Alignment.BottomCenter else Alignment.CenterEnd),
-                        enabled=canFlip && !busy,diameter=48.dp) {
-                        GlyphIcon(Glyph.Flip,"Switch camera",if(canFlip) Color.White else Color.Gray)
-                    }
-                }
-            }
-            if(landscape) {
-                Column(Modifier.align(Alignment.CenterStart).padding(start=12.dp,top=8.dp,bottom=8.dp)
-                    .heightIn(max=374.dp).fillMaxHeight(),horizontalAlignment=Alignment.CenterHorizontally,
-                    verticalArrangement=Arrangement.SpaceBetween) {
-                    closeCamera()
-                    Column(Modifier.weight(1f,fill=false).glass(dark=true).verticalScroll(rememberScrollState())
-                        .padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally) { tools() }
-                }
-                Box(Modifier.align(Alignment.TopCenter).padding(horizontal=98.dp,vertical=8.dp)) { instructions() }
-                navigation(Modifier.align(Alignment.BottomCenter).padding(horizontal=98.dp,vertical=8.dp))
-                captureControls(Modifier.align(Alignment.CenterEnd).padding(end=12.dp,top=20.dp,bottom=20.dp)
-                    .heightIn(max=350.dp).fillMaxHeight())
             } else {
-                Column(Modifier.align(Alignment.TopCenter).padding(horizontal=14.dp,vertical=9.dp),
-                    horizontalAlignment=Alignment.CenterHorizontally) {
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-                        horizontalArrangement=Arrangement.SpaceBetween) {
-                        closeCamera()
-                        Row(Modifier.widthIn(max=310.dp).weight(1f,fill=false).glass(dark=true)
-                            .horizontalScroll(rememberScrollState()).padding(horizontal=5.dp,vertical=1.dp),
-                            verticalAlignment=Alignment.CenterVertically) { tools() }
+                @Composable fun closeCamera() {
+                    RoundButton(::leave,enabled=!saving,diameter=44.dp) {
+                        Icon(Icons.Default.Close,"Back",Modifier.size(21.dp),tint=Color.White)
                     }
-                    instructions()
                 }
-                Column(Modifier.align(Alignment.BottomCenter).padding(horizontal=16.dp,vertical=14.dp),
-                    horizontalAlignment=Alignment.CenterHorizontally) {
-                    navigation(Modifier)
-                    captureControls(Modifier.widthIn(max=460.dp).fillMaxWidth().padding(horizontal=2.dp,vertical=7.dp))
+                val actions=listOf(
+                    CameraAction(Glyph.Bolt,when(flash) { Flash.Auto->"A"; Flash.Screen->"S"; else->null },
+                        "Flash: ${flash.name}",flash!=Flash.Off,!busy && ready && modes.size>1) {
+                        val next=modes[(modes.indexOf(flash)+1)%modes.size]
+                        try {
+                            if(sample==null) camera.imageCaptureFlashMode=next.mode
+                            flash=next
+                            toast("Flash: ${next.name}")
+                        } catch(e:RuntimeException) { toast("Flash unavailable on this lens") }
+                    },
+                    CameraAction(Glyph.Timer,if(timer==0)null else "${timer}s","Timer: $timer seconds",timer>0,!busy) {
+                        automatic=false
+                        timer=when(timer){0->3;3->5;5->10;else->0}
+                    },
+                    CameraAction(null,framing.ratio.label(controlAspect),"Photo ratio and grid, ${framing.ratio.label(controlAspect)}, ${framing.grid.title}",true,!busy) {
+                        framing.open=true
+                    },
+                    CameraAction(Glyph.Mirror,null,"Mirror guide",mirror,!busy) { mirror=!mirror },
+                    CameraAction(Glyph.Frame,null,"Automatic capture",automatic,!busy && tracking) {
+                        automatic=!automatic
+                        timer=0
+                        if(automatic) toast("Hold a 90% match to start a 3-second timer")
+                    },
+                    CameraAction(Glyph.Adjust,null,"Guide, favorite and camera settings",false,!busy) { framing.open=true }
+                )
+                @Composable fun instructions() {
+                    if(!touching) TipButton(framing,if(!failed) pose.tip else if(canFlip) "Try switching lenses" else "Camera unavailable")
                 }
+                @Composable fun navigation(modifier:Modifier) {
+                    Column(modifier.widthIn(max=460.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                        val message=when {
+                            count>0 -> "Tap shutter to cancel"
+                            failed -> "Camera unavailable"
+                            touching || feedback.hint=="Line up with the guide" -> null
+                            else -> (feedback.score?.let { "$it%  ·  " } ?: "")+feedback.hint
+                        }
+                        if(message!=null) Text(message,Modifier.padding(bottom=4.dp).glass(dark=true)
+                            .padding(horizontal=14.dp,vertical=6.dp),fontSize=13.sp,letterSpacing=0.sp,
+                            color=if((feedback.score ?: 0)>=90) mint else Color.White)
+                        Box(Modifier.fillMaxWidth().height(60.dp),contentAlignment=Alignment.Center) {
+                            if(sequence.size>1 && index>=0) {
+                                for(next in listOf(false,true)) {
+                                    val name=sequence[(index+sequence.size+if(next) 1 else -1)%sequence.size]
+                                    val neighbor=remember(name) { poses.first { it.name==name } }
+                                    PoseStack(neighbor,next,canSwitch,
+                                        Modifier.align(if(next) Alignment.CenterEnd else Alignment.CenterStart)) { change(name) }
+                                }
+                            }
+                            ZoomStrip(minZoom,maxZoom,zoom,ready && !busy && !touching,Modifier.padding(horizontal=60.dp)) {
+                                if(sample==null) camera.setZoomRatio(it) else zoom=it
+                            }
+                        }
+                    }
+                }
+                @Composable fun captureControls(modifier:Modifier) {
+                    Box(modifier,contentAlignment=Alignment.Center) {
+                        val turn by animateFloatAsState(if(front) 0f else 180f,tween(360),label="Switch lens")
+                        Box(Modifier.size(76.dp).bounce(enabled=ready && !saving && incoming==null) {
+                            automatic=false
+                            count=if(count>0) -1 else timer
+                        }.border(2.5.dp,Color.White,CircleShape).padding(6.dp)
+                            .background(when { count>0->yellow; ready && !saving->Color.White;else->Color.Gray },CircleShape)
+                            .semantics { contentDescription=if(count>0)"Cancel timer" else "Take photo" })
+                        RoundButton({front=!front},Modifier.align(if(wide) Alignment.BottomCenter else Alignment.CenterEnd),
+                            enabled=canFlip && !busy,diameter=48.dp) {
+                            Box(Modifier.rotate(turn)) {
+                                GlyphIcon(Glyph.Flip,"Switch camera",if(canFlip) Color.White else Color.Gray)
+                            }
+                        }
+                    }
+                }
+                if(wide) {
+                    Box(Modifier.align(Alignment.TopStart).padding(start=12.dp,top=8.dp)) { closeCamera() }
+                    CameraTools(actions,true,Modifier.align(Alignment.CenterStart).padding(start=12.dp,top=60.dp,bottom=60.dp)
+                        .width(48.dp).heightIn(max=300.dp).fillMaxHeight())
+                    Box(Modifier.align(Alignment.TopCenter).padding(horizontal=98.dp,vertical=8.dp)) { instructions() }
+                    navigation(Modifier.align(Alignment.BottomCenter).padding(horizontal=98.dp,vertical=8.dp))
+                    captureControls(Modifier.align(Alignment.CenterEnd).padding(end=12.dp,top=20.dp,bottom=20.dp)
+                        .heightIn(max=350.dp).fillMaxHeight())
+                } else {
+                    Column(Modifier.align(Alignment.TopCenter).padding(horizontal=14.dp,vertical=9.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally) {
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.SpaceBetween) {
+                            closeCamera()
+                            CameraTools(actions,false,Modifier.weight(1f,fill=false).widthIn(max=310.dp)
+                                .fillMaxWidth().height(48.dp))
+                        }
+                        instructions()
+                    }
+                    Column(Modifier.align(Alignment.BottomCenter).padding(horizontal=16.dp,vertical=14.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally) {
+                        navigation(Modifier)
+                        captureControls(Modifier.widthIn(max=460.dp).fillMaxWidth().padding(horizontal=2.dp,vertical=7.dp))
+                    }
+                }
+                PhotoDock(photos?.firstOrNull(),incoming,if(rotation%180==0) aspect else 1f/aspect,wide,!busy,
+                    open={ automatic=false; reviewing=true },
+                    finished={
+                        incoming?.let { photos=listOf(it)+photos.orEmpty().minus(it) }
+                        incoming=null
+                    })
             }
         }
     }

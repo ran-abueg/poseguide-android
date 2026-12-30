@@ -90,24 +90,9 @@ fun GuideGestures(framing:Framing, touching:(Boolean)->Unit, focus:(Offset)->Uni
 }
 
 @Composable
-fun FramingButton(state:Framing,screenAspect:Float,enabled:Boolean) {
-    val label=state.ratio.label(screenAspect)
-    Box(Modifier.size(49.dp,44.dp).bounce(enabled=enabled) { state.open=!state.open }
-        .semantics { contentDescription="Photo ratio and grid, $label, ${state.grid.title}" },
-        contentAlignment=Alignment.Center) {
-        Text(label,color=if(enabled) yellow else Color.Gray,fontWeight=FontWeight.SemiBold,
-            fontSize=13.sp,letterSpacing=0.sp)
-    }
-}
-
-@Composable
-private fun RowScope.Choice(title:String,active:Boolean,action:()->Unit,icon:@Composable (Color)->Unit) {
+private fun Choice(title:String,active:Boolean,icon:@Composable (Color)->Unit) {
     val color=if(active) yellow else Color.White
-    val highlight=if(active) Modifier.background(Color.White.copy(.17f),CircleShape)
-        .border(.8.dp,Color.White.copy(.34f),CircleShape) else Modifier
-    Column(Modifier.weight(1f).bounce(onClick=action).then(highlight)
-        .semantics { selected=active }.padding(vertical=8.dp),
-        horizontalAlignment=Alignment.CenterHorizontally) {
+    Column(horizontalAlignment=Alignment.CenterHorizontally) {
         Box(Modifier.height(22.dp),contentAlignment=Alignment.Center) { icon(color) }
         Spacer(Modifier.height(4.dp))
         Text(title,color=color,fontSize=12.sp,letterSpacing=0.sp,textAlign=TextAlign.Center,
@@ -116,10 +101,10 @@ private fun RowScope.Choice(title:String,active:Boolean,action:()->Unit,icon:@Co
 }
 
 @Composable
-private fun Options(content:@Composable RowScope.()->Unit) {
-    Row(Modifier.fillMaxWidth().background(Color.Black.copy(.21f),CircleShape)
-        .border(.7.dp,Color.White.copy(.16f),CircleShape).padding(4.dp),
-        verticalAlignment=Alignment.CenterVertically,content=content)
+private fun <T> Options(items:List<T>,current:T,select:(T)->Unit,content:@Composable (T,Boolean)->Unit) {
+    SlidingStrip(items.size,items.indexOf(current),Modifier.fillMaxWidth().background(Color.Black.copy(.21f),CircleShape)
+        .border(.7.dp,Color.White.copy(.16f),CircleShape).padding(4.dp).height(64.dp),
+        select={ select(items[it]) }) { i,active -> content(items[i],active) }
 }
 
 @Composable
@@ -149,16 +134,14 @@ internal fun FramingPanel(state:Framing,screenAspect:Float,glass:CameraGlass,
             HorizontalDivider(Modifier.padding(horizontal=8.dp,vertical=6.dp),color=Color.White.copy(.19f))
             Text("Photo ratio",Modifier.padding(start=8.dp,top=4.dp,bottom=8.dp),
                 color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
-            Options {
-                PhotoRatio.entries.forEach { item ->
-                    Choice(item.label(screenAspect),item==state.ratio,{state.select(item)}) { tint ->
-                        Canvas(Modifier.size(27.dp,20.dp)) {
-                            val ratio=item.aspect(screenAspect)
-                            val width=minOf(size.width,size.height*ratio)
-                            val height=width/ratio
-                            drawRoundRect(tint,Offset((size.width-width)/2,(size.height-height)/2),Size(width,height),
-                                CornerRadius(3.dp.toPx()),Stroke(1.5.dp.toPx()))
-                        }
+            Options(PhotoRatio.entries,state.ratio,state::select) { item,active ->
+                Choice(item.label(screenAspect),active) { tint ->
+                    Canvas(Modifier.size(27.dp,20.dp)) {
+                        val ratio=item.aspect(screenAspect)
+                        val width=minOf(size.width,size.height*ratio)
+                        val height=width/ratio
+                        drawRoundRect(tint,Offset((size.width-width)/2,(size.height-height)/2),Size(width,height),
+                            CornerRadius(3.dp.toPx()),Stroke(1.5.dp.toPx()))
                     }
                 }
             }
@@ -169,13 +152,11 @@ internal fun FramingPanel(state:Framing,screenAspect:Float,glass:CameraGlass,
                     modifier=Modifier.semantics { contentDescription="Level" },
                     colors=SwitchDefaults.colors(checkedTrackColor=yellow,checkedThumbColor=Color.Black))
             }
-            Options {
-                GridLines.entries.forEach { item ->
-                    Choice(item.title,item==state.grid,{state.select(item)}) { tint ->
-                        Canvas(Modifier.size(25.dp,19.dp)) {
-                            drawRoundRect(tint,cornerRadius=CornerRadius(3.dp.toPx()),style=Stroke(1.4.dp.toPx()))
-                            gridLines(item,tint,1.dp.toPx())
-                        }
+            Options(GridLines.entries,state.grid,state::select) { item,active ->
+                Choice(item.title,active) { tint ->
+                    Canvas(Modifier.size(25.dp,19.dp)) {
+                        drawRoundRect(tint,cornerRadius=CornerRadius(3.dp.toPx()),style=Stroke(1.4.dp.toPx()))
+                        gridLines(item,tint,1.dp.toPx())
                     }
                 }
             }

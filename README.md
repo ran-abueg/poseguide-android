@@ -1,20 +1,25 @@
-# Pose Guide 0.7.0
+# Pose Guide 0.8.0
 
 A free Android camera with 106 mannequin guides, offline pose matching and hands-free capture. Built with Kotlin, Compose, CameraX and MediaPipe. This is a debug prototype.
 
 ## Try it
 
-Download [Pose Guide.apk](https://raw.githubusercontent.com/ran-abueg/poseguide-android/downloads/Pose%20Guide.apk) for Android 8 or newer. This is a debug build. Open the file and allow installation from the download app if prompted. Alternatively use `adb install -r "Pose Guide.apk"` with a connected phone.
+Use `./gradlew -PposePreview assembleDebug` to install a separate **PoseGuide Preview** alongside an existing build signed with another key. The preview keeps separate app preferences. Standard builds retain the original package name.
+
+For the previously published build, download [Pose Guide.apk](https://raw.githubusercontent.com/ran-abueg/poseguide-android/downloads/Pose%20Guide.apk) for Android 8 or newer. This is a debug build. Open the file and allow installation from the download app if prompted. Alternatively use `adb install -r "Pose Guide.apk"` with a connected phone.
 
 The camera follows the device orientation on phones and tablets. The library expands from two columns to three at 600 dp and four at 800 dp. The app uses the available lens on single-camera devices and disables lens switching.
 
-1. Pick any pose. The Female and Male filters are just collections. Allow camera access and, on Android 8–9, storage access to save photos.
+1. Tap a collection or slide along the collection bar and release. Pick any pose. The Female and Male filters are just collections. Allow camera access and, on Android 8–9, storage access to save photos.
 2. Prop up the phone upright or on its side. Tap the circular arrows to change lenses, tap the preview to focus and use the zoom presets to change magnification.
-3. For full-body poses, keep shoulders, wrists and ankles visible. For close-ups, frame your face and shoulders and include the hand if shown. Directions refer to the sides of the screen. Tap the sliders at bottom left to adjust guide opacity, lock the guide or favorite a pose.
-4. Tap the shutter to save a clean photo to the gallery. Tap the timer to cycle through off, 3, 5 and 10 seconds. Tap the shutter during countdown to cancel.
-5. For one hands-free photo, tap the target icon at the far right of the top strip to turn on Auto. Hold a match of at least 90% for 1.5 seconds to start a three-second countdown. Losing alignment cancels that countdown. Turn Auto off to disarm it.
+3. For full-body poses, keep shoulders, wrists and ankles visible. For close-ups, frame your face and shoulders and include the hand if shown. Directions refer to the sides of the screen. Tap the sliders at the end of the camera toolbar to adjust guide opacity, lock the guide or favorite a pose.
+4. Tap the shutter to save a clean photo to the gallery. The saved image shrinks into the lower-left thumbnail. Tap it to review PoseGuide photos, swipe between shots or tap a thumbnail. Close the viewer to resume the camera. Tap the timer to cycle through off, 3, 5 and 10 seconds. Tap the shutter during countdown to cancel.
+5. For one hands-free photo, tap the target icon next to the sliders to turn on Auto. Hold a match of at least 90% for 1.5 seconds to start a three-second countdown. Losing alignment cancels that countdown. Turn Auto off to disarm it.
 
 ## Frame a shot
+
+- Slide along the toolbar and release over the desired action. In landscape, slide vertically. The icons and their touch areas rotate together, even if the display stays in portrait.
+- Slide across zoom, ratio and grid to select a setting, or tap it directly.
 
 - Tap the ratio or the sliders icon to open settings. Choose **1:1**, **3:4**, **9:16** or **Full**. Turning the phone sideways automatically changes 3:4 to 4:3 and 9:16 to 16:9. Square stays square and Full uses the available viewfinder in either orientation. Full is the default for new installations and replaces the old Wide preference.
 - Only the sharp part of the viewfinder is in the shot. The soft edges outside the crop, grid, instructions, level, controls and guide are excluded from photos.
@@ -26,7 +31,7 @@ The camera follows the device orientation on phones and tablets. The library exp
 
 ## Browse and capture
 
-The library contains 96 solo, 6 duo and 4 group guides. Tap **Duo** for Couple, Besties or Bros. Tap **Group** for three or four people. Use the arrows beside zoom to cycle through your results. Mirror flips the guide and matching points.
+The library contains 96 solo, 6 duo and 4 group guides. Tap **Duo** for Couple, Besties or Bros. Tap **Group** for three or four people. The stacks beside zoom show the previous and next guides in your filtered results. Tap one to switch. Mirror flips the guide and matching points.
 
 Tap **Props** and choose Handbag, Phone or Umbrella. Twelve guides include objects, with a recommended camera angle on each card. Try Street Tote or Archway Walk for extra headroom. Move the camera to the suggested height yourself. Reset restores the current guide’s suggested composition.
 
@@ -34,7 +39,7 @@ Tap **Close-up** to match a portrait using shoulders, nose and, where shown, wri
 
 Tap the lightning bolt for flash. Each lens starts with flash off. Hardware flash offers Auto and On. Selfie cameras without a flash use the phone screen when Screen is selected. Rear cameras without a flash leave the control disabled.
 
-No account, ads or server. Frames are analyzed locally. Photos go to the system gallery, where the phone's own backup settings apply.
+No account, ads or server. Frames are analyzed locally. Photos go to the system gallery, where the phone's own backup settings apply. The in-app viewer reads timestamped PoseGuide JPEGs directly from MediaStore, restricted to Pictures/PoseGuide on Android 10+. It does not request broad media permissions. Photos from a different installation may be inaccessible.
 
 ## Develop
 
@@ -46,7 +51,7 @@ The first build needs an internet connection. Output is in app/build/outputs/apk
 
 CameraX uses the preview viewport for image analysis and photo capture. Framing.kt maps the adjustable guide and tracked points between the current crop and reference space. Pose.kt defines guide geometry and compares limb direction and joint displacement in preview coordinates. Tracker.kt analyzes cropped, upright frames on a worker thread and maps mirrored landmarks. Guide.kt draws the silhouettes separately from the camera output.
 
-The bundled [Pose Landmarker Lite model](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) comes from [Google MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker). The 106 generated mannequin illustrations use manually annotated joints. The build removes translucent matte pixels before packaging each guide, preserving the original landmarks. The generated garden scene is used only by the screenshot test.
+The bundled [Pose Landmarker Lite model](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) comes from [Google MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker). The 106 generated mannequin illustrations use manually annotated joints. The build removes translucent matte pixels before packaging each guide, preserving the original landmarks. The generated garden scene is used only for UI tests.
 
 ## Device checks before release
 
@@ -54,7 +59,15 @@ Check framing against saved photos at all four ratios in both orientations on bo
 
 ## Screenshots
 
-Android UI test renders. The camera examples use a simulated camera background and simulated level readings. The tablet examples use an 800 × 1280 dp display.
+These Android UI tests use a simulated camera background, level readings and a local sample photo.
+
+<img src="docs/0.8/Library.jpg" width="230" alt="Pose library"> <img src="docs/0.8/StreetTote.jpg" width="230" alt="Camera with next and previous guides"> <img src="docs/0.8/Review.jpg" width="230" alt="In-app photo review">
+
+<img src="docs/0.8/Landscape.jpg" width="710" alt="Landscape toolbar and shutter">
+
+### Earlier builds
+
+The following examples show the previous controls. The tablet examples use an 800 × 1280 dp display.
 
 <img src="docs/Duo.png" width="285" alt="Duo poses"> <img src="docs/Group.png" width="285" alt="Group poses">
 

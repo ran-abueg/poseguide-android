@@ -9,7 +9,13 @@ import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.*
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
+import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.PathParser
@@ -31,6 +37,7 @@ fun flashModes(front:Boolean,hardware:Boolean)=when {
 }
 
 enum class Glyph(val path:String) {
+    Photos("M6 3 H18 Q21 3 21 6 V18 Q21 21 18 21 H6 Q3 21 3 18 V6 Q3 3 6 3 Z M3 16 L8 11 L13 16 L16 13 L21 18 M16 7 A1.3 1.3 0 1 1 15.99 7"),
     Adjust("M3 6 H7 M11 6 H21 M3 12 H13 M17 12 H21 M3 18 H7 M11 18 H21 M9 4 A2 2 0 1 0 9.01 4 M15 10 A2 2 0 1 0 15.01 10 M9 16 A2 2 0 1 0 9.01 16"),
     Lock("M7 10 V7 A5 5 0 0 1 17 7 V10 M5 10 H19 V21 H5 Z M12 14 V17"),
     Unlock("M7 10 V7 A5 5 0 0 1 17 7 M5 10 H19 V21 H5 Z M12 14 V17"),
@@ -52,33 +59,72 @@ fun GlyphIcon(glyph:Glyph,label:String?,color:Color) {
     }
 }
 
+internal data class CameraAction(
+    val glyph:Glyph?, val text:String?, val label:String, val active:Boolean,
+    val enabled:Boolean, val click:()->Unit
+)
+
 @Composable
-fun Tool(glyph:Glyph,text:String?,label:String,active:Boolean,enabled:Boolean,click:()->Unit) {
-    val color=if(!enabled)Color.Gray else if(active)yellow else Color.White
-    Row(Modifier.defaultMinSize(42.dp,44.dp).bounce(enabled=enabled,onClick=click)
-        .semantics { contentDescription=label; selected=active }.padding(horizontal=4.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
-        GlyphIcon(glyph,null,color)
-        if(text!=null) Text(text,Modifier.padding(start=3.dp),color=color,fontSize=13.sp,letterSpacing=0.sp)
+internal fun CameraTools(actions:List<CameraAction>,vertical:Boolean,modifier:Modifier) {
+    SlidingStrip(actions.size,null,modifier.glass(dark=true).padding(3.dp),
+        vertical=vertical,enabled={ actions[it].enabled },select={ actions[it].click() }) { i,hovered ->
+        val action=actions[i]
+        val color by animateColorAsState(when {
+            !action.enabled -> Color.Gray
+            action.active || hovered -> yellow
+            else -> Color.White
+        },label="Camera tool")
+        Box(Modifier.fillMaxSize().clearAndSetSemantics {
+            contentDescription=action.label
+            selected=action.active
+        },contentAlignment=Alignment.Center) {
+            val scale by animateFloatAsState(if(hovered) 1.12f else 1f,label="Tool highlight")
+            if(action.glyph!=null) Box(Modifier.scale(scale)) { GlyphIcon(action.glyph,null,color) }
+            if(action.text!=null) {
+                val badge=action.glyph!=null
+                Text(action.text,if(badge) Modifier.align(Alignment.BottomEnd)
+                    .background(night,CircleShape).padding(horizontal=3.dp) else Modifier,
+                    color=color,fontSize=if(badge) 10.sp else 13.sp,lineHeight=14.sp,letterSpacing=0.sp,maxLines=1)
+            }
+        }
     }
 }
 
 @Composable
 fun ZoomStrip(minZoom:Float,maxZoom:Float,zoom:Float,enabled:Boolean,modifier:Modifier,select:(Float)->Unit) {
     val presets=listOf(.5f,1f,2f,3f).filter { it in minZoom..maxZoom }
-    if(!enabled || maxZoom<=1f) return
-    val closest=presets.minByOrNull { abs(it-zoom) }
-    Row(modifier.padding(bottom=4.dp).glass(dark=true)) {
-        presets.forEach { x ->
-            val active=x==closest
-            val label=if(active) ((zoom*10).roundToInt()/10f).toString().removeSuffix(".0")+"×"
-                else x.toString().removeSuffix(".0")
-            Box(Modifier.size(43.dp).bounce {select(x)}.padding(3.dp).background(if(active)Color.White.copy(.13f) else Color.Transparent,CircleShape).semantics {
-                contentDescription="Set zoom to $x"
-            },contentAlignment=Alignment.Center) {
-                Text(label,fontSize=13.sp,color=if(active)yellow else Color.White)
+    if(presets.size<2) return
+    val closest=presets.indices.minBy { abs(presets[it]-zoom) }
+    SlidingStrip(presets.size,closest,modifier.width(44.dp*presets.size+6.dp).height(48.dp)
+        .glass(dark=true).padding(3.dp),enabled={enabled},select={select(presets[it])}) { i,active ->
+        val x=presets[i]
+        val value=if(active && i==closest) (zoom*10).roundToInt()/10f else x
+        val label=value.toString().removeSuffix(".0")+if(active)"×" else ""
+        Text(label,Modifier.clearAndSetSemantics { contentDescription="Set zoom to $x" },
+            fontSize=13.sp,color=if(!enabled) Color.Gray else if(active) yellow else Color.White)
+    }
+}
+
+@Composable
+internal fun PoseStack(pose:Pose,next:Boolean,enabled:Boolean,modifier:Modifier,click:()->Unit) {
+    val shape=RoundedCornerShape(13.dp)
+    val side=if(next) 1 else -1
+    val description=if(next) "Next pose" else "Previous pose"
+    Box(modifier.size(60.dp,60.dp).bounce(enabled,shape,onClick=click)
+        .semantics { contentDescription="$description, ${pose.name}" }
+        .alpha(if(enabled) 1f else .55f),contentAlignment=Alignment.Center) {
+        Box(Modifier.offset((side*4).dp,(-2).dp).rotate(side*8f).size(40.dp,49.dp)
+            .glass(shape,dark=true))
+        Crossfade(pose,label="Adjacent guide") { guide ->
+            Box(Modifier.size(40.dp,50.dp).clip(shape)
+                .background(Brush.linearGradient(listOf(Color(0xfff7faff),Color(0xffcbd4ec))))
+                .border(1.dp,Color.White,shape)) {
+                Guide(guide,Modifier.fillMaxSize().padding(3.dp))
             }
         }
+        Icon(if(next) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowLeft,null,
+            Modifier.align(if(next) Alignment.CenterEnd else Alignment.CenterStart)
+                .size(19.dp).background(night.copy(.86f),CircleShape),tint=Color.White)
     }
 }
 

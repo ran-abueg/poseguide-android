@@ -2,6 +2,9 @@ package guide.pose
 
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import android.net.Uri
+import android.os.Looper
+import androidx.compose.runtime.mutableStateOf
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.compose.setContent
@@ -42,6 +45,7 @@ class ScreenTest {
     // Keep Compose on a single simulated main looper across all captures.
     @Test fun screenshots() {
         render(false)
+        reviewLocalCapture()
         RuntimeEnvironment.setQualifiers("w892dp-h412dp-land-xxhdpi")
         landscape()
         RuntimeEnvironment.setQualifiers("w600dp-h800dp-xhdpi")
@@ -82,12 +86,13 @@ class ScreenTest {
         val sample = javaClass.getResourceAsStream("/garden.png")!!.use {
             android.graphics.BitmapFactory.decodeStream(it).asImageBitmap()
         }
+        val turn=androidx.compose.runtime.mutableIntStateOf(0)
         val current=androidx.compose.runtime.mutableStateOf(if(tablet) "Side Push" else "Street Tote")
         activity.setContent {
             MaterialTheme(colorScheme=darkColorScheme(primary=yellow,background=night,onBackground=paper)) {
                 Surface(Modifier.fillMaxSize(),color=night,contentColor=paper) {
                     Box(Modifier.safeDrawingPadding()) {
-                        CameraScreen(activity,poses.single { it.name==current.value },sample,poses.map { it.name },{},library,framing) {}
+                        CameraScreen(activity,poses.single { it.name==current.value },sample,poses.map { it.name },{},library,framing,turn.intValue) {}
                     }
                 }
             }
@@ -129,6 +134,11 @@ class ScreenTest {
         activity.capture("Tall")
         framing.select(PhotoRatio.Full)
         activity.capture("Full")
+        turn.intValue=90
+        activity.capture("LockedLeft")
+        turn.intValue=270
+        activity.capture("LockedRight")
+        turn.intValue=0
         framing.toggleTip()
         framing.select(PhotoRatio.Full)
         framing.select(GridLines.Thirds)
@@ -139,6 +149,8 @@ class ScreenTest {
         activity.capture("DuoCamera")
         current.value="Cover Story"
         activity.capture("GroupCamera")
+        activity.setContent { PhotoGallery(emptyList(),false) {} }
+        activity.capture("EmptyGallery")
         framing.toggleLevel()
         check(!Framing(activity).level)
         framing.toggleLevel()
@@ -224,5 +236,39 @@ class ScreenTest {
         check(affected.size==8)
         sheet("CleanGuides",affected,4,listOf(Color.Black,Color.White))
         host.pause().stop().destroy()
+    }
+
+    private fun reviewLocalCapture() {
+        val host=Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity=host.get()
+            val root=activity.window.decorView
+            val source=File(activity.cacheDir,"sample.png")
+            javaClass.getResourceAsStream("/garden.png")!!.use { input ->
+                source.outputStream().use { input.copyTo(it) }
+            }
+            val photo=Uri.fromFile(source)
+            val reviewing=mutableStateOf(false)
+            activity.setContent {
+                if(reviewing.value) PhotoGallery(listOf(photo),false) { reviewing.value=false }
+                else PhotoDock(null,photo,.75f,false,false,{}, { reviewing.value=true })
+            }
+            val loop=shadowOf(Looper.getMainLooper())
+            val bitmap=Bitmap.createBitmap(root.width,root.height,Bitmap.Config.ARGB_8888)
+            fun hasImage():Boolean {
+                root.draw(Canvas(bitmap))
+                return (2..8).map { bitmap.getPixel(root.width*it/10,root.height/2) }.distinct().size>=5
+            }
+            // Image decoding runs on a worker thread outside the simulated clock.
+            for(i in 0..150) {
+                loop.idleFor(Duration.ofMillis(40))
+                if(reviewing.value && hasImage()) break
+                Thread.sleep(25)
+            }
+            check(reviewing.value && hasImage())
+            File("build/Review.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+        } finally {
+            host.pause().stop().destroy()
+        }
     }
 }

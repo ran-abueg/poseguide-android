@@ -2,6 +2,7 @@ package guide.pose
 
 import android.content.Context
 import androidx.compose.animation.core.*
+import androidx.compose.animation.Crossfade
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -9,6 +10,7 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,8 +42,10 @@ class LibraryState(context:Context) {
 fun Heart(saved:Boolean, label:String, modifier:Modifier=Modifier, onClick:()->Unit) {
     RoundButton(onClick,modifier,dark=false,diameter=32.dp) {
         Box(Modifier.size(32.dp),contentAlignment=Alignment.Center) {
-            Icon(if(saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                (if(saved)"Unsave " else "Save ")+label,Modifier.size(19.dp),tint=if(saved) Color(0xffff355c) else ink)
+            Crossfade(saved,label="Favorite") { filled ->
+                Icon(if(filled) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    (if(filled)"Unsave " else "Save ")+label,Modifier.size(19.dp),tint=if(filled) Color(0xffff355c) else ink)
+            }
         }
     }
 }
@@ -59,7 +63,8 @@ fun PoseCard(pose:Pose,index:Int,saved:Boolean,toggle:()->Unit,choose:()->Unit) 
     val shape=RoundedCornerShape(29.dp)
     Column(Modifier.shadow(5.dp,shape,spotColor=Color(0xff7683a9))
         .bounce(shape=shape,compact=true,onClick=choose)
-        .clip(shape).background(Color.White.copy(.62f))
+        // Opaque all the way through the caption, including the shadow's inner cutout.
+        .clip(shape).background(Brush.verticalGradient(listOf(Color.White,Color(0xfff6f8ff))))
         .border(1.dp,Color.White.copy(.90f),shape)) {
         Box(Modifier.fillMaxWidth().aspectRatio(.93f).padding(3.dp).clip(RoundedCornerShape(26.dp))
             .background(Brush.linearGradient(listOf(Color(a),Color(b))))
@@ -84,7 +89,7 @@ fun PoseCard(pose:Pose,index:Int,saved:Boolean,toggle:()->Unit,choose:()->Unit) 
                     maxLines=1,overflow=TextOverflow.Ellipsis)
                 Text(pose.series?.label ?: pose.angle ?: pose.style.label,color=Color(0xff676a74),fontSize=13.sp,letterSpacing=0.sp)
             }
-            Icon(Icons.Default.KeyboardArrowRight,null,tint=Color(0xffa1a4ac),modifier=Modifier.size(20.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,null,tint=Color(0xffa1a4ac),modifier=Modifier.size(20.dp))
         }
     }
 }
@@ -92,25 +97,14 @@ fun PoseCard(pose:Pose,index:Int,saved:Boolean,toggle:()->Unit,choose:()->Unit) 
 @Composable
 private fun Collections(selected:CollectionType?, select:(CollectionType?)->Unit) {
     val options=listOf(null)+CollectionType.entries
-    val position by animateFloatAsState(options.indexOf(selected).toFloat(),
-        spring(dampingRatio=.78f,stiffness=460f),label="Collection")
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(CircleShape)
+    val small=LocalConfiguration.current.screenWidthDp<360
+    SlidingStrip(options.size,options.indexOf(selected),Modifier.fillMaxWidth().clip(CircleShape)
         .background(Brush.verticalGradient(listOf(Color(0x25545d89),Color(0x0d53618a))))
-        .border(1.dp,Color.White.copy(.76f),CircleShape).padding(4.dp)) {
-        val width=maxWidth/options.size
-        Box(Modifier.offset { IntOffset((width.toPx()*position).toInt(),0) }
-            .width(width).height(41.dp).glass())
-        Row(Modifier.fillMaxWidth()) {
-            options.forEach { option ->
-                val active=selected==option
-                Box(Modifier.weight(1f).height(41.dp).bounce { select(option) }
-                    .semantics { this.selected=active },contentAlignment=Alignment.Center) {
-                    Text(option?.name ?: "All",fontSize=if(width<64.dp) 12.sp else 14.sp,
-                        fontWeight=if(active)FontWeight.Bold else FontWeight.Medium,
-                        maxLines=1,letterSpacing=(-.3).sp,color=if(active)blue else ink)
-                }
-            }
-        }
+        .border(1.dp,Color.White.copy(.76f),CircleShape).padding(4.dp).height(44.dp),
+        light=true,select={ select(options[it]) }) { i,active ->
+        Text(options[i]?.name ?: "All",fontSize=if(small) 12.sp else 14.sp,
+            fontWeight=if(active) FontWeight.Bold else FontWeight.Medium,
+            maxLines=1,letterSpacing=(-.3).sp,color=if(active)blue else ink)
     }
 }
 

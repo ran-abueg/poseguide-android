@@ -10,6 +10,8 @@ import androidx.camera.core.ViewPort
 import androidx.camera.core.internal.ViewPorts
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,6 +23,72 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[34], qualifiers="w412dp-h892dp-xxhdpi")
 class TouchTest {
+    @Test fun rotationAccountsForTheDisplayAndIgnoresAmbiguousAngles() {
+        assertEquals(90,controlRotation(270,0,0))
+        assertEquals(270,controlRotation(90,0,0))
+        assertEquals(0,controlRotation(270,1,90))
+        assertEquals(0,controlRotation(90,3,270))
+        assertEquals(180,controlRotation(180,0,0))
+        assertEquals(0,controlRotation(358,0,90))
+        assertEquals(90,controlRotation(45,0,90))
+        assertEquals(270,controlRotation(-1,0,270))
+    }
+
+    // Compose retains the scheduler of the first simulated main looper.
+    // Exercise both gesture sets in the same Robolectric session.
+    @Test fun cameraAndStripGestures() {
+        movePinchAndToggleInstruction()
+        slidingCommitsOnlyOnReleaseAndRespectsRotation()
+    }
+
+    private fun slidingCommitsOnlyOnReleaseAndRespectsRotation() {
+        val host=Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity=host.get()
+        val root=activity.window.decorView
+        val selections=mutableListOf<Int>()
+        val rotation=androidx.compose.runtime.mutableIntStateOf(0)
+        activity.setContent {
+            OrientedControls(rotation.intValue) {
+                SlidingStrip(5,null,Modifier.align(Alignment.Center).fillMaxWidth().height(72.dp),
+                    enabled={ it!=3 },select={ selections.add(it) }) { _,_-> }
+            }
+        }
+        fun settle()=shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(120))
+        settle()
+        var start=SystemClock.uptimeMillis()
+        fun send(action:Int,x:Float,y:Float=.5f) {
+            if(action==MotionEvent.ACTION_DOWN) start=SystemClock.uptimeMillis()
+            val props=MotionEvent.PointerProperties().apply { id=0; toolType=MotionEvent.TOOL_TYPE_FINGER }
+            val coords=MotionEvent.PointerCoords().apply {
+                this.x=root.width*x; this.y=root.height*y; pressure=1f; size=1f
+            }
+            val e=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,1,arrayOf(props),arrayOf(coords),
+                0,0,1f,1f,0,0,android.view.InputDevice.SOURCE_TOUCHSCREEN,0)
+            root.dispatchTouchEvent(e)
+            e.recycle()
+            settle()
+        }
+        send(MotionEvent.ACTION_DOWN,.1f)
+        send(MotionEvent.ACTION_MOVE,.5f)
+        send(MotionEvent.ACTION_MOVE,.9f)
+        assertTrue(selections.isEmpty())
+        send(MotionEvent.ACTION_UP,.9f)
+        assertEquals(listOf(4),selections)
+        send(MotionEvent.ACTION_DOWN,.3f)
+        send(MotionEvent.ACTION_UP,.3f)
+        send(MotionEvent.ACTION_DOWN,.1f)
+        send(MotionEvent.ACTION_MOVE,.7f)
+        send(MotionEvent.ACTION_UP,.7f)
+        assertEquals(listOf(4,1),selections)
+        rotation.intValue=90
+        settle()
+        send(MotionEvent.ACTION_DOWN,.5f,.9f)
+        send(MotionEvent.ACTION_MOVE,.5f,.1f)
+        send(MotionEvent.ACTION_UP,.5f,.1f)
+        assertEquals(listOf(4,1,0),selections)
+        host.pause().stop().destroy()
+    }
+
     @Test fun cameraXCenterCropForEachPreset() {
         for(screen in listOf(9f/20,20f/9)) {
         val bounds=if(screen>1) RectF(0f,0f,4000f,3000f) else RectF(0f,0f,3000f,4000f)
@@ -55,7 +123,7 @@ class TouchTest {
         assertEquals(PhotoRatio.Tall,Framing(app).ratio)
     }
 
-    @Test fun movePinchAndToggleInstruction() {
+    private fun movePinchAndToggleInstruction() {
         val host=Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity=host.get()
         val state=Framing(activity)
