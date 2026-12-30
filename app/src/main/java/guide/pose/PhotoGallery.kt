@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,6 +19,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -26,15 +28,38 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 @Composable
+internal fun LibraryGallery(activity:MainActivity,close:()->Unit) {
+    var photos by remember { mutableStateOf<List<GalleryPhoto>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    DisposableEffect(activity) {
+        val observer=LifecycleEventObserver { _,event -> if(event==Lifecycle.Event.ON_RESUME) refresh++ }
+        activity.lifecycle.addObserver(observer)
+        onDispose { activity.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(refresh) {
+        try {
+            photos=withContext(Dispatchers.IO) { readCaptures(activity.contentResolver) }
+            failed=false
+        } catch(e:RuntimeException) {
+            if(e is CancellationException) throw e
+            failed=true
+        }
+    }
+    PhotoGallery(photos,failed,removed={ removed ->
+        photos=photos?.filterNot { it.uri in removed }
+        refresh++
+    },close=close)
+}
+
+@Composable
 internal fun PhotoGallery(photos:List<GalleryPhoto>?,failed:Boolean,
                           removed:(Set<Uri>)->Unit={},close:()->Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val store=remember { PhotoAlbums(context) }
     val albums=remember(photos,store.members) {
-        store.members.toSortedMap(String.CASE_INSENSITIVE_ORDER).mapValues { (_,ids) ->
-            photos.orEmpty().filter { it.uri.toString() in ids }
-        }.filterValues { it.isNotEmpty() }
+        store.resolve(photos.orEmpty())
     }
     var albumTab by rememberSaveable { mutableStateOf(false) }
     var album by rememberSaveable { mutableStateOf<String?>(null) }
@@ -47,9 +72,10 @@ internal fun PhotoGallery(photos:List<GalleryPhoto>?,failed:Boolean,
     var adding by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    val showAlbums=albumTab && album==null && !searching
+    val currentAlbum=album
+    val showAlbums=albumTab && currentAlbum==null && !searching
     val visible=remember(photos,albums,album,query,oldest) {
-        val base=if(album==null) photos.orEmpty() else albums[album].orEmpty()
+        val base=if(currentAlbum==null) photos.orEmpty() else albums[currentAlbum].orEmpty()
         val term=query.trim()
         val matches=if(term.isBlank()) base else {
             val today=LocalDate.now()
@@ -64,7 +90,15 @@ internal fun PhotoGallery(photos:List<GalleryPhoto>?,failed:Boolean,
     }
     val uris=remember(visible) { visible.map { it.uri } }
     val grid=key(album,query,oldest) { rememberLazyGridState() }
-    LaunchedEffect(uris) {
+    fun openAlbum(name:String) {
+        albumTab=true
+        album=name
+        searching=false
+        query=""
+        selected=emptySet()
+        adding=false
+    }
+    LaunchedEffect(uris,album,albums,photos!=null) {
         selected=selected.intersect(uris.toSet())
         if(selected.isEmpty() && !deleting) { adding=false; confirming=false }
         if(opened !in uris) opened=null
@@ -86,92 +120,96 @@ internal fun PhotoGallery(photos:List<GalleryPhoto>?,failed:Boolean,
     BackHandler { exit() }
     val index=if(opened==null) -1 else uris.indexOf(opened)
     if(index>=0) {
-        PhotoViewer(uris,index) { opened=null }
+        PhotoViewer(uris,index,album ?: "Photos") { opened=null }
         return
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-        val maximum=columnLimit(maxWidth)
-        val count=columns.coerceIn(2,maximum)
-        val compact=maxHeight<500.dp
-        val title=when {
-            choosing -> if(selected.size==1) "1 item selected" else "${selected.size} items selected"
-            showAlbums -> "Albums"
-            else -> album ?: "Photos"
-        }
-        Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=3.dp),
-                verticalAlignment=Alignment.CenterVertically) {
-                IconButton(::exit) {
-                    Icon(Icons.Default.Close,if(choosing) "Cancel selection" else "Back",tint=Color.White)
-                }
-                if(searching && !choosing) {
-                    val focus=remember { FocusRequester() }
-                    OutlinedTextField(query,{query=it},singleLine=true,placeholder={Text("Date or album")},
-                        shape=CircleShape,modifier=Modifier.weight(1f).focusRequester(focus))
-                    LaunchedEffect(Unit) { focus.requestFocus() }
-                } else if(compact) {
-                    Text(title,Modifier.weight(1f),fontSize=21.sp,maxLines=1,
-                        overflow=TextOverflow.Ellipsis,color=Color.White)
-                } else Spacer(Modifier.weight(1f))
-                if(choosing) {
-                    TextButton({ selected=if(selected.size==uris.size) emptySet() else uris.toSet() },
-                        colors=ButtonDefaults.textButtonColors(containerColor=Color(0xff29292d))) {
-                        Text(if(selected.size==uris.size) "Deselect all" else "Select all",color=Color.White)
+    // Give the album list and each album their own grid and composition.
+    key(albumTab,currentAlbum) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
+            val maximum=columnLimit(maxWidth)
+            val count=columns.coerceIn(2,maximum)
+            val compact=maxHeight<500.dp
+            val title=when {
+                choosing -> if(selected.size==1) "1 item selected" else "${selected.size} items selected"
+                showAlbums -> "Albums"
+                else -> currentAlbum ?: "Photos"
+            }
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=3.dp),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    IconButton(::exit) {
+                        val up=!choosing && !searching && currentAlbum!=null
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            if(up) "Back to albums" else if(choosing) "Cancel selection" else "Back",tint=colors.onSurface)
                     }
-                } else if(!showAlbums) {
-                    var menu by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton({ menu=true }) { GlyphIcon(Glyph.Adjust,"Grid size and sort",Color.White) }
-                        DropdownMenu(menu,{menu=false}) {
-                            DropdownMenuItem({Text("Smaller photos")},{columns=count+1;menu=false},enabled=count<maximum)
-                            DropdownMenuItem({Text("Larger photos")},{columns=count-1;menu=false},enabled=count>2)
-                            DropdownMenuItem({Text("Reset to 4 columns")},{columns=4;menu=false})
-                            HorizontalDivider()
-                            DropdownMenuItem({Text(if(oldest)"Newest first" else "Oldest first")},{oldest=!oldest;menu=false})
+                    if(searching && !choosing) {
+                        val focus=remember { FocusRequester() }
+                        OutlinedTextField(query,{query=it},singleLine=true,placeholder={Text("Date or album")},
+                            shape=CircleShape,modifier=Modifier.weight(1f).focusRequester(focus))
+                        LaunchedEffect(Unit) { focus.requestFocus() }
+                    } else if(compact) {
+                        Text(title,Modifier.weight(1f),fontSize=21.sp,maxLines=1,
+                            overflow=TextOverflow.Ellipsis,color=colors.onSurface)
+                    } else Spacer(Modifier.weight(1f))
+                    if(choosing) {
+                        TextButton({ selected=if(selected.size==uris.size) emptySet() else uris.toSet() },
+                            colors=ButtonDefaults.textButtonColors(containerColor=colors.surfaceVariant)) {
+                            Text(if(selected.size==uris.size) "Deselect all" else "Select all",color=colors.onSurface)
+                        }
+                    } else if(!showAlbums) {
+                        var menu by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton({ menu=true }) { GlyphIcon(Glyph.Adjust,"Grid size and sort",colors.onSurface) }
+                            DropdownMenu(menu,{menu=false}) {
+                                DropdownMenuItem({Text("Smaller photos")},{columns=count+1;menu=false},enabled=count<maximum)
+                                DropdownMenuItem({Text("Larger photos")},{columns=count-1;menu=false},enabled=count>2)
+                                DropdownMenuItem({Text("Reset to 4 columns")},{columns=4;menu=false})
+                                HorizontalDivider()
+                                DropdownMenuItem({Text(if(oldest)"Newest first" else "Oldest first")},{oldest=!oldest;menu=false})
+                            }
                         }
                     }
                 }
-            }
-            if(!compact && (!searching || choosing)) Text(title,Modifier.padding(start=22.dp,end=16.dp,top=6.dp,bottom=10.dp),
-                color=Color.White,fontWeight=FontWeight.Normal,fontSize=31.sp,lineHeight=38.sp,
-                letterSpacing=(-.8).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-            Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-                when {
-                    failed && photos.isNullOrEmpty() -> Text("Couldn't load photos. Reopen to retry.",color=Color.White)
-                    photos==null -> CircularProgressIndicator(color=Color.White)
-                    showAlbums -> AlbumGrid(albums) { album=it }
-                    searching && visible.isEmpty() -> Text("No matching photos",color=Color.White)
-                    visible.isEmpty() -> Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                        GlyphIcon(Glyph.Photos,null,Color.White)
-                        Text("No photos yet",Modifier.padding(10.dp),fontSize=20.sp,color=Color.White)
-                        TextButton(close) { Text("Take a photo") }
+                if(!compact && (!searching || choosing)) Text(title,Modifier.padding(start=22.dp,end=16.dp,top=6.dp,bottom=10.dp),
+                    color=colors.onSurface,fontWeight=FontWeight.Bold,fontSize=32.sp,lineHeight=38.sp,
+                    letterSpacing=(-1.2).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+                    when {
+                        failed && photos.isNullOrEmpty() -> Text("Couldn't load photos. Reopen to retry.",color=colors.onSurface)
+                        photos==null -> CircularProgressIndicator(color=colors.onSurface)
+                        showAlbums -> AlbumGrid(albums,::openAlbum)
+                        searching && visible.isEmpty() -> Text("No matching photos",color=colors.onSurface)
+                        visible.isEmpty() -> Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                            GlyphIcon(Glyph.Photos,null,colors.onSurface)
+                            Text("No photos yet",Modifier.padding(10.dp),fontSize=20.sp,color=colors.onSurface)
+                            TextButton(close) { Text("Go back") }
+                        }
+                        else -> PhotoGrid(visible,count,maximum,grid,selected,{ columns=it },
+                            toggle={ selected=if(it in selected) selected-it else selected+it },
+                            open={ opened=it })
                     }
-                    else -> PhotoGrid(visible,count,maximum,grid,selected,{ columns=it },
-                        toggle={ selected=if(it in selected) selected-it else selected+it },
-                        open={ opened=it })
                 }
             }
-        }
-        if(choosing || !searching) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(.72f))))
-                .padding(start=14.dp,end=14.dp,top=16.dp,bottom=if(compact) 8.dp else 18.dp),
-                contentAlignment=Alignment.Center) {
-                if(choosing) SelectionBar(share={
-                    try {
-                        context.startActivity(Intent.createChooser(sharePhotos(selected.toList()),"Share photos"))
-                    } catch(_:ActivityNotFoundException) { toast("No sharing app available") }
-                    catch(_:SecurityException) { toast("Couldn't share these photos") }
-                },add={ adding=true },delete={ confirming=true })
-                else PhotoNavigation(albumTab,tab={ albumTab=it; album=null },search={ searching=true })
+            if(choosing || !searching) {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent,colors.background.copy(.75f))))
+                    .padding(start=14.dp,end=14.dp,top=16.dp,bottom=if(compact) 8.dp else 18.dp),
+                    contentAlignment=Alignment.Center) {
+                    if(choosing) SelectionBar(share={
+                        try {
+                            context.startActivity(Intent.createChooser(sharePhotos(selected.toList()),"Share photos"))
+                        } catch(_:ActivityNotFoundException) { toast("No sharing app available") }
+                        catch(_:SecurityException) { toast("Couldn't share these photos") }
+                    },add={ adding=true },delete={ confirming=true })
+                    else PhotoNavigation(albumTab,tab={ albumTab=it; album=null },search={ searching=true })
+                }
             }
         }
     }
     if(adding && choosing) AlbumDialog(albums.keys.toList(),{ adding=false }) { title ->
         val name=store.add(title,selected)
         toast("Added to $name")
-        adding=false
-        selected=emptySet()
+        openAlbum(name)
     }
     if(confirming && choosing) DeleteDialog(selected.size,deleting,{ confirming=false }) {
         if(!deleting) {

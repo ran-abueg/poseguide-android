@@ -14,8 +14,8 @@ android {
         manifestPlaceholders = [appLabel: preview ? "PoseGuide Preview" : "PoseGuide"]
         minSdk 26
         targetSdk 35
-        versionCode 11
-        versionName "0.9.0"
+        versionCode 12
+        versionName "0.10.0"
     }
     buildFeatures { compose true }
     compileOptions {
@@ -75,7 +75,7 @@ def packGuides = tasks.register("packGuides") {
             def key = match[1] == "Original" ? "mannequins" : match[1].toLowerCase(Locale.ROOT)
             regions[key] << match[2..5].collect { it.toInteger() }
         }
-        assert regions.values().sum { it.size() } == 106
+        assert regions.values().sum { it.size() } == 112
         regions.each { sheet, rects ->
             def source = javax.imageio.ImageIO.read(file("artwork/${sheet}.png"))
             rects.each { x,y,r,b ->

@@ -13,23 +13,38 @@ internal data class GalleryPhoto(val uri:Uri,val timestamp:Long) {
     val date=Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
 }
 
+// CameraX may return the primary volume, while the gallery queries all external images.
+// Keep the original URI for display and file operations, normalize only the membership key.
+private fun albumId(uri:String)=uri.replaceFirst(
+    "content://media/external_primary/images/media/", "content://media/external/images/media/"
+)
+
 // Album membership references the original capture. No files are moved or copied.
 internal class PhotoAlbums(context:Context) {
     private val prefs=context.getSharedPreferences("photo_albums",Context.MODE_PRIVATE)
-    var members by mutableStateOf(prefs.all.keys.associateWith { prefs.getStringSet(it,null).orEmpty().toSet() })
+    var members by mutableStateOf(prefs.all.keys.associateWith { key ->
+        prefs.getStringSet(key,null).orEmpty().map(::albumId).toSet()
+    })
         private set
+
+    fun resolve(photos:List<GalleryPhoto>):Map<String,List<GalleryPhoto>> {
+        val indexed=photos.associateWith { albumId(it.uri.toString()) }
+        return members.toSortedMap(String.CASE_INSENSITIVE_ORDER).mapValues { (_,ids) ->
+            photos.filter { indexed[it] in ids }
+        }.filterValues { it.isNotEmpty() }
+    }
 
     fun add(title:String,photos:Collection<Uri>):String {
         val name=members.keys.firstOrNull { it.equals(title.trim(),ignoreCase=true) } ?: title.trim()
         require(name.isNotEmpty() && photos.isNotEmpty())
-        val updated=members[name].orEmpty()+photos.map { it.toString() }
+        val updated=members[name].orEmpty()+photos.map { albumId(it.toString()) }
         prefs.edit().putStringSet(name,updated).apply()
         members=members+(name to updated)
         return name
     }
 
     fun forget(deleted:Set<Uri>) {
-        val ids=deleted.mapTo(mutableSetOf()) { it.toString() }
+        val ids=deleted.mapTo(mutableSetOf()) { albumId(it.toString()) }
         val edit=prefs.edit()
         members=members.mapValues { (name,old) ->
             (old-ids).also { remaining ->

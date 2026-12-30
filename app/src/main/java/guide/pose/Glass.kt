@@ -15,32 +15,34 @@ import androidx.compose.ui.unit.*
 
 // Draw translucent layers locally so the camera never needs a screen readback.
 fun Modifier.glass(
-    shape:Shape=CircleShape, dark:Boolean=false, active:Boolean=false, depth:Dp=3.dp
-):Modifier {
+    shape:Shape=CircleShape, dark:Boolean=false, depth:Dp=3.dp
+):Modifier=composed {
     if(dark) {
         val edge=Brush.linearGradient(
-            0f to Color.White.copy(.78f),.24f to Color.White.copy(.26f),
-            .55f to Color.White.copy(.09f),.84f to Color.White.copy(.34f),1f to Color.White.copy(.64f))
-        return clip(shape)
+            0f to Color.White.copy(.53f),.24f to Color.White.copy(.26f),
+            .55f to Color.White.copy(.09f),.84f to Color.White.copy(.34f),1f to Color.White.copy(.42f))
+        return@composed clip(shape)
             .background(Brush.verticalGradient(
-                0f to Color(0x542b2d32), .45f to Color(0x7108090d),1f to Color(0x640d0e13)))
+                0f to Color(0x8a252531), .45f to Color(0x87080811),1f to Color(0x940c0c14)))
             .border(.85.dp,edge,shape)
             .drawWithCache {
-                val light=Brush.verticalGradient(0f to Color.White.copy(.23f),
+                val light=Brush.verticalGradient(0f to Color.White.copy(.15f),
                     .14f to Color.White.copy(.05f),.48f to Color.Transparent,
                     .86f to Color.White.copy(.02f),1f to Color.White.copy(.12f))
                 onDrawBehind { drawRect(light) }
             }
     }
-    val fill=if(active) listOf(0xff5eaaff,0xff1677ee,0xff0865df)
-        else listOf(0xfaffffff,0xadffffff,0xe1f7fbff)
-    val rim=listOf(0xffffffff,0x52ffffff,0xdbffffff)
-    return shadow(depth,shape,clip=false,ambientColor=Color(0xff596489),spotColor=Color(0xff364670))
+    val dim=isNight
+    val fill=if(dim) listOf(0xf545465b,0xe12e3043,0xf6333449)
+        else listOf(0xfaffffff,0xbfffffff,0xe1f7fbff)
+    val rim=if(dim) listOf<Long>(0x55ffffff,0x08ffffff,0x21ffffff)
+        else listOf(0xffffffff,0x52ffffff,0xdbffffff)
+    shadow(depth,shape,clip=false,ambientColor=Color(0xff596489),spotColor=Color(0xff364670))
         .clip(shape)
         .background(Brush.verticalGradient(fill.map { Color(it) }))
         .border(1.dp,Brush.linearGradient(rim.map { Color(it) }),shape)
         .drawWithCache {
-            val gleam=Brush.radialGradient(listOf(Color.White.copy(if(active) .19f else .54f),
+            val gleam=Brush.radialGradient(listOf(Color.White.copy(if(dim) .08f else .54f),
                 Color.Transparent),Offset(size.width*.27f,-size.height*.24f),size.height*.88f)
             onDrawBehind { drawRect(gleam) }
         }

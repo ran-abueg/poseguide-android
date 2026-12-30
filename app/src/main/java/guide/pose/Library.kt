@@ -23,13 +23,21 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
 class LibraryState(context:Context) {
     private val prefs=context.getSharedPreferences("library",0)
+    var appearance by mutableStateOf(Appearance.entries.firstOrNull {
+        it.name==prefs.getString("appearance",null)
+    } ?: Appearance.System)
+        private set
+
+    fun setMode(mode:Appearance) {
+        appearance=mode
+        prefs.edit().putString("appearance",mode.name).apply()
+    }
     var favorites by mutableStateOf(prefs.getStringSet("saved",emptySet()).orEmpty().toSet())
         private set
     fun toggle(name:String) {
@@ -44,7 +52,7 @@ fun Heart(saved:Boolean, label:String, modifier:Modifier=Modifier, onClick:()->U
         Box(Modifier.size(32.dp),contentAlignment=Alignment.Center) {
             Crossfade(saved,label="Favorite") { filled ->
                 Icon(if(filled) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    (if(filled)"Unsave " else "Save ")+label,Modifier.size(19.dp),tint=if(filled) Color(0xffff355c) else ink)
+                    (if(filled)"Unsave " else "Save ")+label,Modifier.size(19.dp),tint=if(filled) Color(0xffff355c) else colors.onSurface)
             }
         }
     }
@@ -60,16 +68,17 @@ private val palettes=listOf(
 @Composable
 fun PoseCard(pose:Pose,index:Int,saved:Boolean,toggle:()->Unit,choose:()->Unit) {
     val (a,b)=palettes[index%palettes.size]
-    val shape=RoundedCornerShape(29.dp)
-    Column(Modifier.shadow(5.dp,shape,spotColor=Color(0xff7683a9))
-        .bounce(shape=shape,compact=true,onClick=choose)
-        // Opaque all the way through the caption, including the shadow's inner cutout.
-        .clip(shape).background(Brush.verticalGradient(listOf(Color.White,Color(0xfff6f8ff))))
-        .border(1.dp,Color.White.copy(.90f),shape)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(.93f).padding(3.dp).clip(RoundedCornerShape(26.dp))
-            .background(Brush.linearGradient(listOf(Color(a),Color(b))))
+    val shape=RoundedCornerShape(24.dp)
+    val dark=isNight
+    val shadow=if(dark) Color(0xff151725) else Color.White
+    val start=lerp(Color(a),shadow,if(dark) .48f else .15f)
+    val end=lerp(Color(b),shadow,if(dark) .73f else .05f)
+    Column(Modifier.bounce(shape=RoundedCornerShape(24.dp,24.dp,10.dp,10.dp),compact=true,onClick=choose)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(.94f).clip(shape)
+            .background(Brush.linearGradient(listOf(start,end)))
+            .border(1.dp,Color.White.copy(if(dark) .16f else .54f),shape)
             .drawWithCache {
-                val light=Brush.radialGradient(listOf(Color.White.copy(.54f),Color.Transparent),
+                val light=Brush.radialGradient(listOf(Color.White.copy(if(dark) .14f else .52f),Color.Transparent),
                     Offset(size.width*.30f,size.height*.15f),size.height*.78f)
                 onDrawBehind { drawRect(light) }
             }) {
@@ -83,13 +92,13 @@ fun PoseCard(pose:Pose,index:Int,saved:Boolean,toggle:()->Unit,choose:()->Unit) 
             Guide(pose,Modifier.fillMaxSize().padding(start=10.dp,end=10.dp,top=if(pose.people>1) 23.dp else 12.dp,bottom=13.dp))
             Heart(saved,pose.name,Modifier.align(Alignment.TopEnd),toggle)
         }
-        Row(Modifier.fillMaxWidth().padding(start=13.dp,end=10.dp,top=10.dp,bottom=12.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start=5.dp,end=3.dp,top=7.dp,bottom=3.dp),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(pose.name,color=ink,fontWeight=FontWeight.SemiBold,fontSize=16.sp,letterSpacing=(-.35).sp,
+                Text(pose.name,color=colors.onSurface,fontWeight=FontWeight.SemiBold,fontSize=16.sp,lineHeight=20.sp,letterSpacing=(-.4).sp,
                     maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(pose.series?.label ?: pose.angle ?: pose.style.label,color=Color(0xff676a74),fontSize=13.sp,letterSpacing=0.sp)
+                Text(pose.series?.label ?: pose.angle ?: pose.style.label,color=colors.onSurfaceVariant,fontSize=13.sp,lineHeight=19.sp,letterSpacing=0.sp)
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,null,tint=Color(0xffa1a4ac),modifier=Modifier.size(20.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,null,tint=colors.onSurfaceVariant.copy(.60f),modifier=Modifier.size(20.dp))
         }
     }
 }
@@ -99,27 +108,28 @@ private fun Collections(selected:CollectionType?, select:(CollectionType?)->Unit
     val options=listOf(null)+CollectionType.entries
     val small=LocalConfiguration.current.screenWidthDp<360
     SlidingStrip(options.size,options.indexOf(selected),Modifier.fillMaxWidth().clip(CircleShape)
-        .background(Brush.verticalGradient(listOf(Color(0x25545d89),Color(0x0d53618a))))
-        .border(1.dp,Color.White.copy(.76f),CircleShape).padding(4.dp).height(44.dp),
+        .background(colors.onSurface.copy(.075f))
+        .border(1.dp,Color.White.copy(if(isNight) .13f else .76f),CircleShape).padding(4.dp).height(40.dp),
         light=true,select={ select(options[it]) }) { i,active ->
         Text(options[i]?.name ?: "All",fontSize=if(small) 12.sp else 14.sp,
             fontWeight=if(active) FontWeight.Bold else FontWeight.Medium,
-            maxLines=1,letterSpacing=(-.3).sp,color=if(active)blue else ink)
+            maxLines=1,letterSpacing=(-.3).sp,color=if(active)colors.primary else colors.onSurface)
     }
 }
 
 @Composable
 private fun FilterChip(label:String,active:Boolean,select:()->Unit) {
     Box(Modifier.heightIn(min=46.dp).bounce(onClick=select).semantics { selected=active }
-        .padding(vertical=4.dp).glass(active=active,depth=2.dp)
-        .padding(horizontal=15.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
-        Text(label,color=if(active)Color.White else ink,fontSize=14.sp,fontWeight=FontWeight.Medium)
+        .padding(vertical=5.dp)
+        .background(if(active) colors.primary else Color.Transparent,CircleShape)
+        .padding(horizontal=14.dp,vertical=6.dp),contentAlignment=Alignment.Center) {
+        Text(label,color=if(active)colors.background else colors.onSurfaceVariant,fontSize=14.sp,fontWeight=FontWeight.Medium)
     }
 }
 
 @Composable
 fun Library(library:LibraryState, initialCollection:CollectionType?=null, initialStyle:Style?=null,
-            initialProps:Boolean=false, select:(Pose,List<Pose>)->Unit) {
+            initialProps:Boolean=false, photos:()->Unit={}, select:(Pose,List<Pose>)->Unit) {
     var collection by rememberSaveable { mutableStateOf(initialCollection) }
     var style by rememberSaveable { mutableStateOf(initialStyle) }
     var propsOnly by rememberSaveable { mutableStateOf(initialProps) }
@@ -138,42 +148,58 @@ fun Library(library:LibraryState, initialCollection:CollectionType?=null, initia
     BackHandler(search || savedOnly) {
         if(search) { query=""; search=false } else { savedOnly=false;reset() }
     }
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xffe7efff),paper,Color(0xffedf3fa))))
-        .drawWithCache {
-            val glow=Brush.radialGradient(listOf(Color(0x91e5d2ff),Color.Transparent),
-                Offset(size.width*.91f,0f),size.width*.82f)
-            val aqua=Brush.radialGradient(listOf(Color(0x855fe4ef),Color.Transparent),
-                Offset(0f,size.height*.32f),size.width*.69f)
-            onDrawBehind { drawRect(glow);drawRect(aqua) }
-        }.imePadding()) {
-        Row(Modifier.padding(start=18.dp,end=12.dp,top=8.dp,bottom=10.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+    val dark=isNight
+    val compact=LocalConfiguration.current.screenHeightDp<490
+    val narrow=LocalConfiguration.current.screenWidthDp<350 || LocalDensity.current.fontScale>1.15f
+    Column(Modifier.fillMaxSize().background(colors.background).drawWithCache {
+        val haze=Brush.radialGradient(listOf(if(dark) Color(0x503e3b8c) else Color(0x80d6d1ff),Color.Transparent),
+            Offset(size.width*.89f,0f),minOf(size.width*.92f,460.dp.toPx()))
+        val sky=Brush.radialGradient(listOf(if(dark) Color(0x28215783) else Color(0x56b8eaff),Color.Transparent),
+            Offset(0f,100.dp.toPx()),360.dp.toPx())
+        onDrawBehind { drawRect(haze);drawRect(sky) }
+    }.imePadding()) {
+        Row(Modifier.padding(horizontal=16.dp,vertical=if(compact) 4.dp else 13.dp).fillMaxWidth(),
+            verticalAlignment=Alignment.CenterVertically) {
             if(search) {
                 val request=remember { FocusRequester() }
                 BasicTextField(query,{query=it},Modifier.weight(1f).glass()
-                    .focusRequester(request).padding(11.dp),singleLine=true,textStyle=TextStyle(color=ink,fontSize=16.sp),
-                    cursorBrush=SolidColor(blue),decorationBox={ field ->
+                    .focusRequester(request).padding(11.dp),singleLine=true,textStyle=MaterialTheme.typography.bodyLarge.copy(color=colors.onSurface,fontSize=16.sp),
+                    cursorBrush=SolidColor(colors.primary),decorationBox={ field ->
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Icon(Icons.Default.Search,null,tint=Color.Gray,modifier=Modifier.size(20.dp))
                             Spacer(Modifier.width(5.dp))
                             Box {
-                                if(query.isEmpty()) Text("Search poses",color=Color.DarkGray,fontSize=16.sp)
+                                if(query.isEmpty()) Text("Search poses",color=colors.onSurfaceVariant,fontSize=16.sp)
                                 field()
                             }
                         }
                     })
                 LaunchedEffect(Unit) {request.requestFocus()}
-                TextButton({search=false;query=""}) {Text("Cancel",color=blue,fontSize=16.sp)}
+                TextButton({search=false;query=""}) {Text("Cancel",color=colors.primary,fontSize=16.sp)}
             } else {
-                Text(if(savedOnly)"Favorites" else "Pose Library",Modifier.weight(1f),color=ink,fontSize=31.sp,
-                    fontWeight=FontWeight.Bold,letterSpacing=(-1.2).sp)
-                RoundButton({search=true},dark=false) {
-                    Icon(Icons.Default.Search,"Search",Modifier.size(23.dp),tint=ink)
+                Column(Modifier.weight(1f).padding(start=3.dp)) {
+                    Text(if(savedOnly)"Saved" else "Library",color=colors.onSurface,
+                        fontSize=when {
+                            LocalConfiguration.current.screenWidthDp<350 -> 23.sp
+                            compact || LocalConfiguration.current.screenWidthDp<365 -> 28.sp
+                            else -> 34.sp
+                        },maxLines=1,
+                        fontWeight=FontWeight.Bold,letterSpacing=(-1.4).sp)
+                    if(!compact) Text(if(results.size==1) "1 pose" else "${results.size} poses",
+                        fontSize=13.sp,lineHeight=17.sp,color=colors.onSurfaceVariant,letterSpacing=0.sp)
                 }
-                RoundButton({savedOnly=!savedOnly;reset()},dark=false) {
-                    Icon(if(savedOnly)Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        if(savedOnly)"Show library" else "Show favorites",
-                        Modifier.size(21.dp),
-                        tint=if(savedOnly)Color(0xffff355c) else ink)
+                Row(Modifier.glass().padding(horizontal=if(narrow) 0.dp else 2.dp),verticalAlignment=Alignment.CenterVertically) {
+                    IconButton({search=true},Modifier.width(if(narrow) 42.dp else 48.dp)) {
+                        Icon(Icons.Default.Search,"Search",Modifier.size(23.dp),tint=colors.onSurface)
+                    }
+                    IconButton({savedOnly=!savedOnly;reset()},Modifier.width(if(narrow) 42.dp else 48.dp)) {
+                        Icon(if(savedOnly)Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            if(savedOnly)"Show library" else "Show favorites",Modifier.size(21.dp),
+                            tint=if(savedOnly)Color(0xffff355c) else colors.onSurface)
+                    }
+                    IconButton(photos,Modifier.width(if(narrow) 42.dp else 48.dp)) { GlyphIcon(Glyph.Photos,"Open photos",colors.onSurface) }
+                    Box(Modifier.size(1.dp,18.dp).background(colors.onSurface.copy(.14f)))
+                    AppearanceMenu(library)
                 }
             }
         }
@@ -184,8 +210,8 @@ fun Library(library:LibraryState, initialCollection:CollectionType?=null, initia
             }
         }
         key(collection?.takeIf { it.multi }) {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=8.dp),
-                horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=if(compact) 1.dp else 6.dp),
+                horizontalArrangement=Arrangement.spacedBy(2.dp)) {
                 FilterChip("All",style==null && !propsOnly && series==null) { chooseStyle(null) }
                 if(collection?.multi==true) {
                     Series.entries.filter { it.collection==collection }.forEach { item ->
@@ -206,8 +232,8 @@ fun Library(library:LibraryState, initialCollection:CollectionType?=null, initia
                     val active=prop==item
                     Box(Modifier.weight(1f).heightIn(min=44.dp).bounce { prop=item }.semantics { selected=active },contentAlignment=Alignment.Center) {
                         Text(item?.name ?: "All props",fontSize=14.sp,letterSpacing=0.sp,
-                            color=if(active)blue else ink,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
-                        if(active) Box(Modifier.align(Alignment.BottomCenter).size(32.dp,3.dp).background(blue,CircleShape))
+                            color=if(active)colors.primary else colors.onSurface,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
+                        if(active) Box(Modifier.align(Alignment.BottomCenter).size(32.dp,3.dp).background(colors.primary,CircleShape))
                     }
                 }
             }
@@ -215,9 +241,9 @@ fun Library(library:LibraryState, initialCollection:CollectionType?=null, initia
         if(results.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(top=60.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 val empty=savedOnly && library.favorites.isEmpty()
-                Text(if(empty)"No favorites yet" else "No matching poses",color=ink,fontSize=21.sp,fontWeight=FontWeight.Bold)
-                if(empty) Text("Tap a heart to save a pose.",color=Color.DarkGray)
-                TextButton({reset();savedOnly=false}) {Text("Browse all poses",color=blue)}
+                Text(if(empty)"No favorites yet" else "No matching poses",color=colors.onSurface,fontSize=21.sp,fontWeight=FontWeight.Bold)
+                if(empty) Text("Tap a heart to save a pose.",color=colors.onSurfaceVariant)
+                TextButton({reset();savedOnly=false}) {Text("Browse all poses",color=colors.primary)}
             }
         }
         key(collection,style,query,savedOnly,propsOnly,prop,series) {

@@ -1,12 +1,16 @@
-# Pose Guide 0.9.0
+<img src="docs/0.10/Launcher.png" width="78" alt="PoseGuide icon">
 
-A free Android camera with 106 mannequin guides, offline pose matching and hands-free capture. Built with Kotlin, Compose, CameraX and MediaPipe. This is a debug prototype.
+# Pose Guide 0.10.0
+
+A free Android camera with 112 mannequin guides, offline pose matching and hands-free capture. Built with Kotlin, Compose, CameraX and MediaPipe. This is a debug prototype.
 
 ## Try it
 
 [Download Pose Guide.apk for Android 8+](https://raw.githubusercontent.com/ran-abueg/poseguide-android/downloads/Pose%20Guide.apk)
 
-Open the download to install **PoseGuide Preview**. Version 0.9.0 updates the 0.8.0 Preview in place. It can coexist with the earlier 0.7.0 PoseGuide app, which uses a different signing key.
+Open the download to install **PoseGuide Preview**. Version 0.10.0 updates the 0.8.0 and 0.9.0 Previews in place. It can coexist with the earlier 0.7.0 PoseGuide app, which uses a different signing key.
+
+Use the half-filled circle in the Library toolbar to choose **System**, **Light** or **Dark**. The app remembers your choice. The viewfinder keeps white controls and yellow highlights for contrast. Tap the photo icon next to the heart to open your gallery directly from the library.
 
 The camera follows the device orientation on phones and tablets. The library expands from two columns to three at 600 dp and four at 800 dp. The app uses the available lens on single-camera devices and disables lens switching.
 
@@ -20,16 +24,16 @@ The camera follows the device orientation on phones and tablets. The library exp
 
 - **Photos** starts with four columns grouped by capture day. Pinch inward to fit more photos or spread two fingers to make them larger. The grid supports two columns up to a width-dependent maximum of 12. The sliders button also changes thumbnail size, resets to four columns or reverses the sort order.
 - **Long-press** a thumbnail, then tap more photos or choose **Select all**. Share the selection through Android, add it to a new or existing album, or delete it. Confirming **Delete** permanently removes the original device files, including from all PoseGuide albums.
-- **Albums** are saved locally in PoseGuide. Adding photos creates references without copying files. Removing app data clears these album lists. Search matches album names and dates, including Today and Yesterday.
+- **Albums** are saved locally in PoseGuide. Adding photos opens the destination album. Tap the back arrow to see all albums. Tap an album cover or its title to reopen it. Adding photos creates references without copying files. Removing app data clears these album lists. Search matches album names and dates, including Today and Yesterday.
 
 ## Frame a shot
 
 - Slide along the toolbar and release over the desired action. In landscape, slide vertically. The icons and their touch areas rotate together, even if the display stays in portrait.
-- Slide across zoom, ratio and grid to select a setting, or tap it directly.
-
+- Tap a zoom preset or slide right to zoom in and left to zoom out. The preview changes as you drag. Press and hold the zoom bar for a finer scale, then slide across the dial and release. The available range depends on your camera.
+- Tap or slide across the ratio and grid controls to select a setting.
 - Tap the ratio or the sliders icon to open settings. Choose **1:1**, **3:4**, **9:16** or **Full**. Turning the phone sideways automatically changes 3:4 to 4:3 and 9:16 to 16:9. Square stays square and Full uses the available viewfinder in either orientation. Full is the default for new installations and replaces the old Wide preference.
-- Only the sharp part of the viewfinder is in the shot. The soft edges outside the crop, grid, instructions, level, controls and guide are excluded from photos.
-- In settings, choose **Off**, **Rule of thirds** or **Golden ratio**. Changes take effect immediately. Tap **×** at the top right of the panel, tap outside it or use Android Back to close it.
+- The area outside the chosen frame is black. Photos exclude those margins, the grid, instructions, level, controls and guide.
+- In settings, choose **Off**, **Rule of thirds** or **Golden ratio**. Changes take effect immediately. Tap the checkmark at the top right of the panel, tap outside it or use Android Back to close it.
 - **Level** uses gravity or the accelerometer when available. The horizon line turns yellow when horizontal. Align the moving cross with the center mark until it turns yellow to square up the phone. Near a tabletop, only the cross is shown. Turn the level off in the sliders panel to hide both marks.
 - Drag anywhere on the preview to position the guide. Pinch with two fingers to resize it. Pose matching follows the adjusted guide. Keep its joints in view for automatic capture.
 - Tap the lock beside **Guide** to hold the guide steady and pinch to zoom the camera. Tap it again to edit. The curved arrow beside the percentage resets and unlocks the guide.
@@ -37,7 +41,7 @@ The camera follows the device orientation on phones and tablets. The library exp
 
 ## Browse and capture
 
-The library contains 96 solo, 6 duo and 4 group guides. Tap **Duo** for Couple, Besties or Bros. Tap **Group** for three or four people. The stacks beside zoom show the previous and next guides in your filtered results. Tap one to switch. Mirror flips the guide and matching points.
+The library contains 96 solo, 12 duo and 4 group guides. Tap **Duo** for Couple, Besties or Bros. [New poses](docs/0.10/Pairs.png) include Close to You, First Dance, Flying High, Heart to Heart, Fist Bump and To the Sky. Tap **Group** for three or four people. The stacks beside zoom show the previous and next guides in your filtered results. Tap one to switch. Mirror flips the guide and matching points.
 
 Tap **Props** and choose Handbag, Phone or Umbrella. Twelve guides include objects, with a recommended camera angle on each card. Try Street Tote or Archway Walk for extra headroom. Move the camera to the suggested height yourself. Reset restores the current guide’s suggested composition.
 
@@ -59,7 +63,9 @@ The first build needs an internet connection. Output is in app/build/outputs/apk
 
 CameraX uses the preview viewport for image analysis and photo capture. Framing.kt maps the adjustable guide and tracked points between the current crop and reference space. Pose.kt defines guide geometry and compares limb direction and joint displacement in preview coordinates. Tracker.kt analyzes cropped, upright frames on a worker thread and maps mirrored landmarks. Guide.kt draws the silhouettes separately from the camera output.
 
-The bundled [Pose Landmarker Lite model](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) comes from [Google MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker). The 106 generated mannequin illustrations use manually annotated joints. The build removes translucent matte pixels before packaging each guide, preserving the original landmarks. The generated garden scene is used only for UI tests.
+The bundled [Inter typeface](https://github.com/rsms/inter) uses the [SIL Open Font License](app/src/main/assets/Inter-OFL.txt).
+
+The bundled [Pose Landmarker Lite model](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) comes from [Google MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker). The 112 generated mannequin illustrations use manually annotated joints. The build removes translucent matte pixels before packaging each guide, preserving the original landmarks. The generated garden scene is used only for UI tests.
 
 ## Device checks before release
 
@@ -69,13 +75,21 @@ Check framing against saved photos at all four ratios in both orientations on bo
 
 These Android UI tests use a simulated camera background and level readings. The gallery examples use local test images made from the guide illustrations.
 
+<img src="docs/0.10/Library.jpg" width="230" alt="Light library"> <img src="docs/0.10/LibraryDark.jpg" width="230" alt="Dark library"> <img src="docs/0.10/Duo.jpg" width="230" alt="Duo collection">
+
+<img src="docs/0.10/Square.jpg" width="230" alt="Square camera with black margins"> <img src="docs/0.10/ZoomDial.jpg" width="230" alt="Fine zoom controls"> <img src="docs/0.10/Framing.jpg" width="230" alt="Camera settings">
+
+<img src="docs/0.10/GalleryLight.jpg" width="230" alt="Photo gallery"> <img src="docs/0.10/AlbumList.jpg" width="230" alt="Saved albums"> <img src="docs/0.10/InsideAlbum.jpg" width="230" alt="Three photos in the Weekend test album">
+
+<img src="docs/0.10/Landscape.jpg" width="710" alt="Landscape toolbar and shutter">
+
+### Earlier builds
+
 <img src="docs/0.9/GalleryGrid.jpg" width="230" alt="Four-column photo timeline"> <img src="docs/0.9/GallerySelection.jpg" width="230" alt="Share, add to album or delete selected photos"> <img src="docs/0.9/GalleryDetail.jpg" width="230" alt="Single photo viewer">
 
 <img src="docs/0.8/Library.jpg" width="230" alt="Pose library"> <img src="docs/0.8/StreetTote.jpg" width="230" alt="Camera with next and previous guides"> <img src="docs/0.8/Review.jpg" width="230" alt="In-app photo review">
 
 <img src="docs/0.8/Landscape.jpg" width="710" alt="Landscape toolbar and shutter">
-
-### Earlier builds
 
 The following examples show the previous controls. The tablet examples use an 800 × 1280 dp display.
 

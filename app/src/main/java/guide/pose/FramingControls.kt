@@ -126,7 +126,7 @@ internal fun FramingPanel(state:Framing,screenAspect:Float,glass:CameraGlass,
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             header()
             RoundButton({state.open=false},Modifier.padding(start=5.dp),diameter=40.dp) {
-                Icon(Icons.Default.Close,"Close settings",Modifier.size(22.dp),tint=Color.White)
+                Icon(Icons.Default.Check,"Done",Modifier.size(22.dp),tint=Color.White)
             }
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -188,17 +188,15 @@ fun GuideRow(state:Framing,opacity:Float,enabled:Boolean,set:(Float)->Unit) {
 @Composable
 fun TipButton(state:Framing,instruction:String,modifier:Modifier=Modifier) {
     val visible=state.showTip
-    Box(modifier.fillMaxWidth().padding(vertical=4.dp),
+    Box(modifier.fillMaxWidth().padding(vertical=9.dp),
         contentAlignment=if(visible) Alignment.Center else Alignment.CenterEnd) {
         Row(Modifier.widthIn(max=440.dp).heightIn(min=44.dp).bounce { state.toggleTip() }
             .semantics { contentDescription=if(visible) "Hide pose instructions" else "Show pose instructions" }
-            .glass(dark=true).padding(horizontal=if(visible) 16.dp else 11.dp,vertical=7.dp),
+            .glass(dark=true).padding(horizontal=if(visible) 16.dp else 12.dp,vertical=7.dp),
             verticalAlignment=Alignment.CenterVertically) {
-            Icon(Icons.Default.Info,null,Modifier.size(18.dp),tint=Color.White)
+            Icon(Icons.Default.Info,null,Modifier.size(20.dp),tint=Color.White)
             if(visible) Text(instruction,Modifier.weight(1f,fill=false).padding(horizontal=8.dp),
                 fontSize=14.sp,lineHeight=18.sp,letterSpacing=0.sp,color=Color.White,textAlign=TextAlign.Center)
-            Icon(if(visible)Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                null,Modifier.size(18.dp),tint=Color.White)
         }
     }
 }

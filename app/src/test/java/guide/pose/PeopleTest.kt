@@ -8,12 +8,12 @@ class PeopleTest {
     @Test fun collections() {
         val pairs=filterPoses(CollectionType.Duo,null,"",null)
         val groups=filterPoses(CollectionType.Group,null,"",null)
-        assertEquals(6,pairs.size)
+        assertEquals(12,pairs.size)
         assertEquals(4,groups.size)
         assertEquals(setOf(3,4),groups.map { it.people }.toSet())
         for(series in Series.entries) {
             val subset=filterPoses(series.collection,null,"",null,series=series)
-            assertEquals(2,subset.size)
+            assertEquals(if(series.collection==CollectionType.Duo) 4 else 2,subset.size)
             assertTrue(subset.all { it.series==series })
         }
     }

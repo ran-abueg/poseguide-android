@@ -5,9 +5,9 @@ import org.junit.Test
 
 class PoseTest {
     @Test fun collectionIntegrity() {
-        assertEquals(106,poses.size)
-        assertEquals(106,poses.distinctBy { it.name }.size)
-        assertEquals(106,poses.distinctBy { Triple(it.sheet,it.left,it.top) }.size)
+        assertEquals(112,poses.size)
+        assertEquals(112,poses.distinctBy { it.name }.size)
+        assertEquals(112,poses.distinctBy { Triple(it.sheet,it.left,it.top) }.size)
         CollectionType.entries.filterNot { it.multi }.forEach { type ->
             val results=filterPoses(type,null,"",null)
             assertEquals(if(type==CollectionType.Female) 53 else 43,results.size)

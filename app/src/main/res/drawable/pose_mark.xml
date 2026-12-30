@@ -1,8 +1,19 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#FFA779" android:strokeWidth="4" android:strokeLineCap="round"
-        android:pathData="M43,32 H38 Q32,32 32,38 V43 M65,32 H70 Q76,32 76,38 V43 M32,65 V70 Q32,76 38,76 H43 M65,76 H70 Q76,76 76,70 V65"/>
-    <path android:fillColor="#FFF4E6"
-        android:pathData="M52,35 a5,5 0,1 1,0,10 a5,5 0,1 1,0,-10 M36,49 C50,49 59,48 67,39 C69,37 72,39 70,42 C66,48 59,52 58,56 C57,60 62,65 65,69 C67,72 64,74 62,72 L53,63 L45,73 C43,76 39,74 41,71 C46,63 50,59 48,55 L36,53 C33,52 33,49 36,49 Z"/>
+    <!-- A dancer's raised arm and sweeping leg share the stem of a P. -->
+    <path android:pathData="M47,58 C59,62 72,55 69,44 C67,37 60,35 55,35 C65,29 78,35 78,47 C78,59 68,68 54,68 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="53" android:startY="67" android:endX="69" android:endY="35"
+                android:startColor="#78B7FF" android:endColor="#FFFFFF"/>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFFFFF" android:pathData="M29,48 C44,50 55,48 64,40 C65,39 67,40 66,42 C63,48 56,52 55,56 C53,62 60,70 64,74 Q66,78 62,77 C56,74 52,70 48,65 C45,71 39,77 34,79 Q31,80 32,77 C37,70 42,62 41,57 C40,54 33,54 28,51 Q25,48 29,48 Z"/>
+    <path android:pathData="M47,31 a6.6,6.6 0,1 1,0,13.2 a6.6,6.6 0,1 1,0,-13.2">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="44" android:startY="32" android:endX="51" android:endY="44"
+                android:startColor="#FFF8D9" android:endColor="#FFB968"/>
+        </aapt:attr>
+    </path>
 </vector>

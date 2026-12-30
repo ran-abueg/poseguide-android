@@ -92,21 +92,6 @@ internal fun CameraTools(actions:List<CameraAction>,vertical:Boolean,modifier:Mo
 }
 
 @Composable
-fun ZoomStrip(minZoom:Float,maxZoom:Float,zoom:Float,enabled:Boolean,modifier:Modifier,select:(Float)->Unit) {
-    val presets=listOf(.5f,1f,2f,3f).filter { it in minZoom..maxZoom }
-    if(presets.size<2) return
-    val closest=presets.indices.minBy { abs(presets[it]-zoom) }
-    SlidingStrip(presets.size,closest,modifier.width(44.dp*presets.size+6.dp).height(48.dp)
-        .glass(dark=true).padding(3.dp),enabled={enabled},select={select(presets[it])}) { i,active ->
-        val x=presets[i]
-        val value=if(active && i==closest) (zoom*10).roundToInt()/10f else x
-        val label=value.toString().removeSuffix(".0")+if(active)"×" else ""
-        Text(label,Modifier.clearAndSetSemantics { contentDescription="Set zoom to $x" },
-            fontSize=13.sp,color=if(!enabled) Color.Gray else if(active) yellow else Color.White)
-    }
-}
-
-@Composable
 internal fun PoseStack(pose:Pose,next:Boolean,enabled:Boolean,modifier:Modifier,click:()->Unit) {
     val shape=RoundedCornerShape(13.dp)
     val side=if(next) 1 else -1

@@ -18,17 +18,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
 
-private val dockColor=Color(0xff242427)
-private val highlight=Color(0xff444448)
+private val dockColor:Color @Composable get()=colors.surface
+private val highlight:Color @Composable get()=colors.primary.copy(.16f)
 
 @Composable
 private fun RowScope.DockButton(label:String,icon:ImageVector?=null,glyph:Glyph=Glyph.Photos,active:Boolean=false,action:()->Unit) {
+    val tint=when {
+        active -> colors.primary
+        icon==Icons.Default.Delete -> colors.error
+        else -> colors.onSurface
+    }
     Column(Modifier.weight(1f).height(54.dp).bounce(onClick=action)
         .background(if(active) highlight else Color.Transparent,CircleShape),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-        if(icon!=null) Icon(icon,null,tint=Color.White,modifier=Modifier.size(22.dp))
-        else GlyphIcon(glyph,null,Color.White)
-        Text(label,fontSize=12.sp,lineHeight=16.sp,letterSpacing=0.sp,color=Color.White,maxLines=1)
+        if(icon!=null) Icon(icon,null,tint=tint,modifier=Modifier.size(22.dp))
+        else GlyphIcon(glyph,null,tint)
+        Text(label,fontWeight=FontWeight.Medium,fontSize=11.sp,lineHeight=16.sp,letterSpacing=0.sp,color=tint,maxLines=1)
     }
 }
 
@@ -36,20 +41,20 @@ private fun RowScope.DockButton(label:String,icon:ImageVector?=null,glyph:Glyph=
 internal fun PhotoNavigation(albums:Boolean,tab:(Boolean)->Unit,search:()->Unit) {
     Row(Modifier.widthIn(max=300.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.weight(1f).background(dockColor,CircleShape).padding(4.dp)) {
+        Row(Modifier.weight(1f).glass().background(dockColor.copy(.75f),CircleShape).padding(4.dp)) {
             DockButton("Photos",active=!albums) { tab(false) }
             DockButton("Albums",glyph=Glyph.Album,active=albums) { tab(true) }
         }
-        Box(Modifier.size(62.dp).background(dockColor,CircleShape).bounce(onClick=search),
+        Box(Modifier.size(62.dp).glass().background(dockColor.copy(.75f),CircleShape).bounce(onClick=search),
             contentAlignment=Alignment.Center) {
-            Icon(Icons.Default.Search,"Search photos",Modifier.size(27.dp),tint=Color.White)
+            Icon(Icons.Default.Search,"Search photos",Modifier.size(27.dp),tint=colors.onSurface)
         }
     }
 }
 
 @Composable
 internal fun SelectionBar(share:()->Unit,add:()->Unit,delete:()->Unit) {
-    Row(Modifier.widthIn(max=410.dp).fillMaxWidth().background(dockColor,CircleShape)
+    Row(Modifier.widthIn(max=410.dp).fillMaxWidth().glass().background(dockColor.copy(.75f),CircleShape)
         .padding(horizontal=6.dp,vertical=5.dp)) {
         DockButton("Share",Icons.Default.Share,action=share)
         DockButton("Add to album",Icons.Default.Add,action=add)
@@ -62,22 +67,22 @@ internal fun AlbumGrid(albums:Map<String,List<GalleryPhoto>>,open:(String)->Unit
     if(albums.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(30.dp),verticalArrangement=Arrangement.Center,
             horizontalAlignment=Alignment.CenterHorizontally) {
-            GlyphIcon(Glyph.Photos,null,Color.White)
-            Text("No albums yet",Modifier.padding(10.dp),fontSize=20.sp,color=Color.White)
-            Text("Long-press a photo and tap Add to album.",fontSize=14.sp,color=Color.LightGray)
+            GlyphIcon(Glyph.Photos,null,colors.onSurface)
+            Text("No albums yet",Modifier.padding(10.dp),fontSize=20.sp,color=colors.onSurface)
+            Text("Long-press a photo and tap Add to album.",fontSize=14.sp,color=colors.onSurfaceVariant)
         }
         return
     }
-    LazyVerticalGrid(GridCells.Adaptive(140.dp),contentPadding=PaddingValues(18.dp,14.dp,18.dp,108.dp),
+    LazyVerticalGrid(GridCells.Adaptive(140.dp),Modifier.fillMaxSize(),contentPadding=PaddingValues(18.dp,14.dp,18.dp,108.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
         albums.forEach { (name,items) ->
             item(key=name) {
-                Column(Modifier.bounce(shape=RoundedCornerShape(14.dp),compact=true) { open(name) }) {
+                Column(Modifier.fillMaxWidth().clickable(onClickLabel="Open $name") { open(name) }) {
                     AsyncImage(items.first().uri,null,Modifier.fillMaxWidth().aspectRatio(1f)
-                        .clip(RoundedCornerShape(16.dp)).background(dockColor),contentScale=ContentScale.Crop)
+                        .clip(RoundedCornerShape(22.dp)).background(dockColor),contentScale=ContentScale.Crop)
                     Text(name,Modifier.padding(top=8.dp),fontSize=16.sp,fontWeight=FontWeight.Medium,
-                        maxLines=1,overflow=TextOverflow.Ellipsis,color=Color.White)
-                    Text(items.size.toString(),fontSize=14.sp,color=Color.LightGray)
+                        maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurface)
+                    Text(if(items.size==1) "1 photo" else "${items.size} photos",fontSize=14.sp,color=colors.onSurfaceVariant)
                 }
             }
         }
@@ -92,10 +97,10 @@ internal fun AlbumDialog(names:List<String>,dismiss:()->Unit,add:(String)->Unit)
             OutlinedTextField(name,{ name=it.take(48) },singleLine=true,label={ Text("New album name") },
                 modifier=Modifier.fillMaxWidth())
             if(names.isNotEmpty()) Text("Or choose an album",Modifier.padding(top=18.dp,bottom=6.dp),
-                color=Color.LightGray,fontSize=14.sp)
+                color=colors.onSurfaceVariant,fontSize=14.sp)
             names.forEach { album ->
                 Text(album,Modifier.fillMaxWidth().clickable { add(album) }.padding(vertical=14.dp),
-                    color=Color.White,fontSize=16.sp)
+                    color=colors.onSurface,fontSize=16.sp)
             }
         }
     },confirmButton={ TextButton({ add(name.trim()) },enabled=name.isNotBlank()) { Text("Add") } },
@@ -109,6 +114,6 @@ internal fun DeleteDialog(count:Int,deleting:Boolean,dismiss:()->Unit,confirm:()
         title={ Text("Delete $label?") },
         text={ Text("This permanently deletes the selected originals from your device and all PoseGuide albums.") },
         confirmButton={ TextButton(confirm,enabled=!deleting) {
-            Text(if(deleting) "Deleting…" else "Delete",color=Color(0xffff7474))
+            Text(if(deleting) "Deleting…" else "Delete",color=colors.error)
         } },dismissButton={ TextButton(dismiss,enabled=!deleting) { Text("Cancel") } })
 }

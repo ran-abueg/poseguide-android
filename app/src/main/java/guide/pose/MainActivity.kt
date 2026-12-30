@@ -45,13 +45,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.*
 
 val ink = Color(0xff111217)
 val paper = Color(0xfff7f8fb)
 val blue = Color(0xff0075f6)
 val mint = Color(0xff82efbc)
-val yellow = Color(0xffffd457)
+val yellow = Color(0xffffd766)
 val night = Color(0xff090a0c)
 
 class MainActivity : ComponentActivity() {
@@ -68,9 +69,16 @@ class MainActivity : ComponentActivity() {
                 if (permissions.all { p -> it[p]==true }) selected=pending
                 else Toast.makeText(this,"Allow camera access in Settings to take photos",Toast.LENGTH_LONG).show()
             }
-            val light=selected==null
-            LaunchedEffect(light) {
-                requestedOrientation=if(light) ActivityInfo.SCREEN_ORIENTATION_USER
+            val reviewing=rememberSaveable { mutableStateOf(false) }
+            val inCamera=selected!=null && !reviewing.value
+            val dark=when(library.appearance) {
+                Appearance.System -> isSystemInDarkTheme()
+                Appearance.Light -> false
+                Appearance.Dark -> true
+            }
+            val light=!inCamera && !dark
+            LaunchedEffect(selected==null) {
+                requestedOrientation=if(selected==null) ActivityInfo.SCREEN_ORIENTATION_USER
                     else ActivityInfo.SCREEN_ORIENTATION_SENSOR
             }
             val view=LocalView.current
@@ -80,20 +88,22 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars=light
                 }
             }
-            MaterialTheme(colorScheme=if(light) lightColorScheme(primary=blue,background=paper,onBackground=ink)
-                    else darkColorScheme(primary=yellow,background=night,onBackground=paper)) {
-                Surface(Modifier.fillMaxSize(),color=if(light) paper else night,contentColor=if(light) ink else paper) {
+            PoseTheme(dark) {
+                Surface(Modifier.fillMaxSize(),color=if(inCamera) Color.Black else colors.background,
+                    contentColor=if(inCamera) Color.White else colors.onBackground) {
                     Box(Modifier.safeDrawingPadding()) {
                         val state=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                         val pose = poses.find { it.name==selected }
-                        if (pose==null) state.SaveableStateProvider("library") {
-                            Library(library) { chosen,results ->
+                        if (pose==null && reviewing.value) {
+                            LibraryGallery(this@MainActivity) { reviewing.value=false }
+                        } else if (pose==null) state.SaveableStateProvider("library") {
+                            Library(library,photos={ reviewing.value=true }) { chosen,results ->
                                 sequence=ArrayList(results.map { it.name })
                                 pending=chosen.name
                                 if (permissions.all { p -> checkSelfPermission(p)==PackageManager.PERMISSION_GRANTED }) selected=chosen.name
                                 else ask.launch(permissions)
                             }
-                        } else CameraScreen(this@MainActivity,pose,sequence=sequence,change={selected=it},library=library) {
+                        } else CameraScreen(this@MainActivity,pose,sequence=sequence,change={selected=it},library=library,reviewState=reviewing) {
                             selected=null
                         }
                     }
@@ -106,16 +116,17 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
                  sequence:List<String>, change:(String)->Unit, library:LibraryState,
-                 framing:Framing=remember { Framing(activity) }, sampleRotation:Int=0, back:()->Unit) {
+                 framing:Framing=remember { Framing(activity) }, sampleRotation:Int=0,
+                 reviewState:MutableState<Boolean> = rememberSaveable { mutableStateOf(false) }, back:()->Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         CameraView(activity,pose,sample,sequence,change,library,framing,maxWidth/maxHeight,
-            if(sample==null) rememberControlRotation(activity) else sampleRotation,back)
+            if(sample==null) rememberControlRotation(activity) else sampleRotation,reviewState,back)
     }
 }
 
 @Composable
 private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,sequence:List<String>,
-                       change:(String)->Unit,library:LibraryState,framing:Framing,screenAspect:Float,rotation:Int,back:()->Unit) {
+                       change:(String)->Unit,library:LibraryState,framing:Framing,screenAspect:Float,rotation:Int,reviewState:MutableState<Boolean>,back:()->Unit) {
     LaunchedEffect(pose.name,framing) { framing.select(pose) }
     val landscape=screenAspect>1f
     LaunchedEffect(landscape,framing) { framing.orient(landscape) }
@@ -124,7 +135,7 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
         GuideFrame(pose,aspect,framing.placement)
     })
     var touching by remember { mutableStateOf(false) }
-    var reviewing by rememberSaveable { mutableStateOf(false) }
+    var reviewing by reviewState
     var incoming by remember { mutableStateOf<Uri?>(null) }
     var photos by remember { mutableStateOf<List<GalleryPhoto>?>(null) }
     var galleryFailed by remember { mutableStateOf(false) }
@@ -147,7 +158,8 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
             }
         }
     }
-    val editing=framing.open || touching || reviewing
+    var fineZoom by remember { mutableStateOf(false) }
+    val editing=framing.open || touching || reviewing || fineZoom
     val paused by rememberUpdatedState(editing)
     var mirror by rememberSaveable { mutableStateOf(false) }
     val target by rememberUpdatedState(remember(pose,mirror) { pose.target(mirror) })
@@ -176,7 +188,7 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
     // CameraX ViewPort. Rebind even between ratios using the same sensor mode.
     val camera = remember(front,aspect,landscape) { LifecycleCameraController(activity) }
     val glass=remember(camera,sample) { CameraGlass(sample) }
-    val needColors by rememberUpdatedState(framing.open || aspect!=screenAspect)
+    val needColors by rememberUpdatedState(framing.open)
     val preview = remember(camera) { PreviewView(activity).apply {
         implementationMode=PreviewView.ImplementationMode.COMPATIBLE
         scaleType=PreviewView.ScaleType.FILL_CENTER
@@ -326,9 +338,6 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center) {
-        if(aspect!=screenAspect) {
-            Box(with(glass) { Modifier.fillMaxSize().frost(.64f) }.background(Color.Black.copy(.25f)))
-        }
         Box(with(glass) { Modifier.aspectRatio(aspect).clipToBounds().trackViewport() }) {
             if(sample!=null) Image(sample,null,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
             else key(preview) { AndroidView({preview},Modifier.fillMaxSize()) }
@@ -381,7 +390,7 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
             } else {
                 @Composable fun closeCamera() {
                     RoundButton(::leave,enabled=!saving,diameter=44.dp) {
-                        Icon(Icons.Default.Close,"Back",Modifier.size(21.dp),tint=Color.White)
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft,"Back",Modifier.size(28.dp),tint=Color.White)
                     }
                 }
                 val actions=listOf(
@@ -420,7 +429,7 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
                             touching || feedback.hint=="Line up with the guide" -> null
                             else -> (feedback.score?.let { "$it%  ·  " } ?: "")+feedback.hint
                         }
-                        if(message!=null) Text(message,Modifier.padding(bottom=4.dp).glass(dark=true)
+                        if(message!=null) Text(message,Modifier.alpha(if(fineZoom) 0f else 1f).padding(bottom=4.dp).glass(dark=true)
                             .padding(horizontal=14.dp,vertical=6.dp),fontSize=13.sp,letterSpacing=0.sp,
                             color=if((feedback.score ?: 0)>=90) mint else Color.White)
                         Box(Modifier.fillMaxWidth().height(60.dp),contentAlignment=Alignment.Center) {
@@ -432,8 +441,12 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
                                         Modifier.align(if(next) Alignment.CenterEnd else Alignment.CenterStart)) { change(name) }
                                 }
                             }
-                            ZoomStrip(minZoom,maxZoom,zoom,ready && !busy && !touching,Modifier.padding(horizontal=60.dp)) {
-                                if(sample==null) camera.setZoomRatio(it) else zoom=it
+                            if(fineZoom) ZoomDial(zoom,minZoom,maxZoom,
+                                Modifier.align(Alignment.BottomCenter).offset(y=(-64).dp).wrapContentHeight(Alignment.Bottom,unbounded=true))
+                            ZoomStrip(minZoom,maxZoom,zoom,ready && !busy && !touching,
+                                Modifier.padding(horizontal=60.dp),detail={ fineZoom=it }) { ratio ->
+                                if(sample==null) camera.setZoomRatio(ratio)
+                                zoom=ratio
                             }
                         }
                     }
@@ -457,19 +470,19 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
                 }
                 if(wide) {
                     Box(Modifier.align(Alignment.TopStart).padding(start=12.dp,top=8.dp)) { closeCamera() }
-                    CameraTools(actions,true,Modifier.align(Alignment.CenterStart).padding(start=12.dp,top=60.dp,bottom=60.dp)
+                    CameraTools(actions,true,Modifier.align(Alignment.CenterStart).padding(start=12.dp,top=68.dp,bottom=68.dp)
                         .width(48.dp).heightIn(max=300.dp).fillMaxHeight())
                     Box(Modifier.align(Alignment.TopCenter).padding(horizontal=98.dp,vertical=8.dp)) { instructions() }
                     navigation(Modifier.align(Alignment.BottomCenter).padding(horizontal=98.dp,vertical=8.dp))
                     captureControls(Modifier.align(Alignment.CenterEnd).padding(end=12.dp,top=20.dp,bottom=20.dp)
                         .heightIn(max=350.dp).fillMaxHeight())
                 } else {
-                    Column(Modifier.align(Alignment.TopCenter).padding(horizontal=14.dp,vertical=9.dp),
+                    Column(Modifier.align(Alignment.TopCenter).padding(horizontal=16.dp,vertical=12.dp),
                         horizontalAlignment=Alignment.CenterHorizontally) {
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-                            horizontalArrangement=Arrangement.SpaceBetween) {
+                            horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                             closeCamera()
-                            CameraTools(actions,false,Modifier.weight(1f,fill=false).widthIn(max=310.dp)
+                            CameraTools(actions,false,Modifier.weight(1f,fill=false).widthIn(max=322.dp)
                                 .fillMaxWidth().height(48.dp))
                         }
                         instructions()

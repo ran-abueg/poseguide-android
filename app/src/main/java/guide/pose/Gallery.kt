@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -91,22 +92,22 @@ internal fun PhotoDock(latest:Uri?,incoming:Uri?,aspect:Float,landscape:Boolean,
 }
 
 @Composable
-internal fun PhotoViewer(photos:List<Uri>,initial:Int,close:()->Unit) {
+internal fun PhotoViewer(photos:List<Uri>,initial:Int,title:String="Photos",close:()->Unit) {
     val pager=rememberPagerState(initialPage=initial) { photos.size }
     val scope=rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().background(night),horizontalAlignment=Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(colors.background),horizontalAlignment=Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),
             verticalAlignment=Alignment.CenterVertically) {
-            RoundButton(close) { Icon(Icons.Default.Close,"Back to photos",tint=Color.White) }
-            Text("PoseGuide photos",Modifier.weight(1f).padding(start=8.dp),color=Color.White,
-                fontWeight=FontWeight.SemiBold,fontSize=18.sp)
+            RoundButton(close,dark=false) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft,"Back to photos",tint=colors.onSurface) }
+            Text(title,Modifier.weight(1f).padding(start=8.dp),color=colors.onSurface,
+                fontWeight=FontWeight.SemiBold,fontSize=18.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text("${pager.currentPage+1} / ${photos.size}",
-                Modifier.padding(end=8.dp),color=yellow,fontSize=14.sp)
+                Modifier.padding(end=8.dp),color=colors.primary,fontSize=14.sp)
         }
         HorizontalPager(pager,Modifier.weight(1f),pageSpacing=12.dp,key={photos[it].toString()}) { i ->
             var unavailable by remember(photos[i]) { mutableStateOf(false) }
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-                if(unavailable) Text("Photo unavailable",color=Color.White)
+                if(unavailable) Text("Photo unavailable",color=colors.onSurface)
                 else AsyncImage(photos[i],"Photo ${i+1}",Modifier.fillMaxSize(),
                     contentScale=ContentScale.Fit,onError={ unavailable=true })
             }
@@ -123,7 +124,7 @@ internal fun PhotoViewer(photos:List<Uri>,initial:Int,close:()->Unit) {
                     val shape=RoundedCornerShape(10.dp)
                     AsyncImage(uri,"Show photo ${i+1}",Modifier.size(48.dp).bounce(shape=shape) {
                         scope.launch { pager.animateScrollToPage(i) }
-                    }.semantics { selected=active }.border(2.dp,if(active) yellow else Color.Transparent,shape)
+                    }.semantics { selected=active }.border(2.dp,if(active) colors.primary else Color.Transparent,shape)
                         .alpha(if(active) 1f else .66f),contentScale=ContentScale.Crop)
                 }
             }

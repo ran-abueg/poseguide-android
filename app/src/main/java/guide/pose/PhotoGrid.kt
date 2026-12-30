@@ -84,15 +84,15 @@ internal fun PhotoGrid(
             item(key=day.toString(),span={ GridItemSpan(maxLineSpan) },contentType="day") {
                 Row(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=13.dp),
                     verticalAlignment=Alignment.CenterVertically) {
-                    Text(label,fontSize=16.sp,fontWeight=FontWeight.Medium,color=Color.White)
+                    Text(label,fontSize=16.sp,fontWeight=FontWeight.SemiBold,color=colors.onSurface)
                     Text("  /  ${group.size} "+if(group.size==1)"photo" else "photos",
-                        fontSize=14.sp,color=Color(0xffa9a9af))
+                        fontSize=14.sp,color=colors.onSurfaceVariant)
                 }
             }
             itemsIndexed(group,key={ _,p -> p.uri.toString() },contentType={ _,_ -> "photo" }) { i,p ->
                 val marked=p.uri in selected
                 val size by animateFloatAsState(if(marked) .91f else 1f,label="Selected photo")
-                Box(Modifier.animateItem().aspectRatio(1f).background(if(marked) blue else Color(0xff1e1e22))
+                Box(Modifier.animateItem().aspectRatio(1f).background(if(marked) blue else colors.surfaceVariant)
                     .combinedClickable(onClick={ if(choosing) toggle(p.uri) else open(p.uri) },
                         onLongClickLabel="Select photo",onLongClick={
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)

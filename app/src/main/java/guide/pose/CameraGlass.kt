@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
 
 // Reuse the already cropped, upright analysis image. Keep only a small, soft
-// color field for the glass and the margins outside the actual capture area.
+// color field for the settings panel inside the viewfinder.
 internal fun cameraColors(source:Bitmap,mirror:Boolean):ImageBitmap {
     val scale=56f/maxOf(source.width,source.height)
     val w=(source.width*scale).roundToInt().coerceAtLeast(1)
@@ -35,20 +35,21 @@ internal class CameraGlass(sample:ImageBitmap?) {
         viewport=it.size
     }
 
-    // Match the viewfinder in root coordinates. Mirrored edges keep the
-    // framing margins soft without implying that extra scene is in the shot.
+    // Match the viewfinder in root coordinates. The outer margins stay black.
     fun Modifier.frost(alpha:Float):Modifier=composed {
         var position by remember { mutableStateOf(Offset.Zero) }
         onGloballyPositioned { position=it.positionInRoot() }.drawWithContent {
             val image=colors
             if(image!=null && viewport!=IntSize.Zero) {
                 val shader=android.graphics.BitmapShader(image.asAndroidBitmap(),
-                    android.graphics.Shader.TileMode.MIRROR,android.graphics.Shader.TileMode.MIRROR)
+                    android.graphics.Shader.TileMode.CLAMP,android.graphics.Shader.TileMode.CLAMP)
                 shader.setLocalMatrix(Matrix().apply {
                     setScale(viewport.width.toFloat()/image.width,viewport.height.toFloat()/image.height)
                     postTranslate(origin.x-position.x,origin.y-position.y)
                 })
-                drawRect(ShaderBrush(shader),alpha=alpha)
+                val offset=origin-position
+                drawRect(ShaderBrush(shader),topLeft=offset,
+                    size=androidx.compose.ui.geometry.Size(viewport.width.toFloat(),viewport.height.toFloat()),alpha=alpha)
             }
             drawContent()
         }

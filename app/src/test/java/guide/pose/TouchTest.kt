@@ -86,7 +86,42 @@ class TouchTest {
         send(MotionEvent.ACTION_MOVE,.5f,.1f)
         send(MotionEvent.ACTION_UP,.5f,.1f)
         assertEquals(listOf(4,1,0),selections)
+        val ratio=androidx.compose.runtime.mutableFloatStateOf(1f)
+        var dial=false
+        activity.setContent {
+            Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+                ZoomStrip(1f,4f,ratio.floatValue,true,Modifier,{dial=it}) { ratio.floatValue=it }
+            }
+        }
+        settle()
+        send(MotionEvent.ACTION_DOWN,.39f)
+        send(MotionEvent.ACTION_MOVE,.47f)
+        assertTrue("Zoom must change before lifting",ratio.floatValue in 1.5f..1.9f)
+        send(MotionEvent.ACTION_MOVE,.39f)
+        send(MotionEvent.ACTION_UP,.39f)
+        assertEquals(1f,ratio.floatValue,.01f)
+        send(MotionEvent.ACTION_DOWN,.50f)
+        send(MotionEvent.ACTION_UP,.50f)
+        assertEquals(2f,ratio.floatValue,.01f)
+        send(MotionEvent.ACTION_DOWN,.50f)
+        repeat(7) { Thread.sleep(100);settle() }
+        assertTrue("Hold to show detailed zoom",dial)
+        send(MotionEvent.ACTION_MOVE,.45f)
+        assertTrue(ratio.floatValue in 1.6f..1.9f)
+        send(MotionEvent.ACTION_UP,.45f)
+        assertFalse(dial)
         host.pause().stop().destroy()
+    }
+
+    @Test fun zoomRangesStayWithinLensLimits() {
+        assertEquals(emptyList<Float>(),zoomStops(1f,1f))
+        assertEquals(listOf(.6f,1f,2f,3f),zoomStops(.6f,10f))
+        assertEquals(listOf(1f,1.8f),zoomStops(1f,1.8f))
+        for(fine in listOf(false,true)) {
+            assertEquals(8f,dragZoom(1f,800f,fine,.6f,8f),.001f)
+            assertEquals(.6f,dragZoom(1f,-800f,fine,.6f,8f),.001f)
+        }
+        assertEquals(2f,dragZoom(1f,122f,true,1f,4f),.001f)
     }
 
     @Test fun cameraXCenterCropForEachPreset() {

@@ -41,6 +41,27 @@ class GalleryTest {
         assertEquals(mapOf("Weekend" to setOf(second.toString())),PhotoAlbums(app).members)
     }
 
+    @Test fun savedPrimaryVolumeOpensFromTheGallery() {
+        val app=RuntimeEnvironment.getApplication()
+        val capture=Uri.parse("content://media/external_primary/images/media/4")
+        app.getSharedPreferences("photo_albums",0).edit()
+            .putStringSet("Evening",setOf(capture.toString())).commit()
+        val album=PhotoAlbums(app)
+        val shot=GalleryPhoto(first,1700000000000L)
+        assertEquals(listOf(shot),album.resolve(listOf(shot))["Evening"])
+        album.forget(setOf(first))
+        assertFalse(PhotoAlbums(app).members.containsKey("Evening"))
+    }
+
+    @Test fun themeSurvivesReopeningTheApp() {
+        val app=RuntimeEnvironment.getApplication()
+        assertEquals(Appearance.System,LibraryState(app).appearance)
+        for(mode in Appearance.entries) {
+            LibraryState(app).setMode(mode)
+            assertEquals(mode,LibraryState(app).appearance)
+        }
+    }
+
     @Test fun gridSizeIsLimitedByWindowWidth() {
         assertEquals(6,columnLimit(320.dp))
         assertEquals(8,columnLimit(412.dp))

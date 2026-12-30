@@ -64,7 +64,7 @@ class ScreenTest {
         if(tablet) check(activity.resources.configuration.screenWidthDp==800)
         fun filtered(type:CollectionType?,style:Style?) {
             activity.setContent {
-                MaterialTheme {
+                PoseTheme(false) {
                     Surface(Modifier.fillMaxSize(),color=paper,contentColor=ink) {
                         Box(Modifier.safeDrawingPadding()) {
                             androidx.compose.runtime.key(type,style) { Library(library,type,style,initialProps=style==null && type==null) { _,_-> } }
@@ -75,6 +75,14 @@ class ScreenTest {
             activity.capture(style?.name ?: type?.name ?: "Props")
         }
         if(!tablet) {
+            val icon=Bitmap.createBitmap(384,384,Bitmap.Config.ARGB_8888)
+            activity.getDrawable(R.mipmap.ic_launcher)!!.apply {
+                setBounds(0,0,384,384)
+                draw(Canvas(icon))
+            }
+            File("build/Launcher.png").outputStream().use { icon.compress(Bitmap.CompressFormat.PNG,100,it) }
+            activity.setContent { PoseTheme(true) { Library(library) { _,_ -> } } }
+            activity.capture("LibraryDark")
             filtered(CollectionType.Duo,null)
             filtered(CollectionType.Group,null)
             filtered(null,null)
@@ -91,7 +99,7 @@ class ScreenTest {
         val turn=androidx.compose.runtime.mutableIntStateOf(0)
         val current=androidx.compose.runtime.mutableStateOf(if(tablet) "Side Push" else "Street Tote")
         activity.setContent {
-            MaterialTheme(colorScheme=darkColorScheme(primary=yellow,background=night,onBackground=paper)) {
+            PoseTheme(true) {
                 Surface(Modifier.fillMaxSize(),color=night,contentColor=paper) {
                     Box(Modifier.safeDrawingPadding()) {
                         CameraScreen(activity,poses.single { it.name==current.value },sample,poses.map { it.name },{},library,framing,turn.intValue) {}
@@ -128,6 +136,12 @@ class ScreenTest {
         framing.placement=Placement(.37f,.60f,.76f)
         framing.toggleTip()
         activity.capture("Square")
+        val square=android.graphics.BitmapFactory.decodeFile("build/Square.png")
+        for(y in listOf(.21f,.77f)) {
+            check(square.getPixel(square.width/2,(square.height*y).toInt())==android.graphics.Color.BLACK) {
+                "The area outside a square frame must be black"
+            }
+        }
         val restored=Framing(activity)
         check(!restored.showTip && restored.grid==GridLines.Golden && restored.ratio==PhotoRatio.Square)
         framing.placement=Placement()
@@ -136,6 +150,24 @@ class ScreenTest {
         activity.capture("Tall")
         framing.select(PhotoRatio.Full)
         activity.capture("Full")
+        val root=activity.window.decorView
+        val loop=shadowOf(Looper.getMainLooper())
+        val start=SystemClock.uptimeMillis()
+        fun zoomTouch(action:Int,x:Float) {
+            val event=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,
+                root.width*x,root.height*.85f,0)
+            event.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
+            root.dispatchTouchEvent(event)
+            event.recycle()
+            loop.idleFor(Duration.ofMillis(80))
+        }
+        zoomTouch(MotionEvent.ACTION_DOWN,.39f)
+        repeat(8) { Thread.sleep(90);loop.idleFor(Duration.ofMillis(90)) }
+        zoomTouch(MotionEvent.ACTION_MOVE,.51f)
+        activity.capture("ZoomDial")
+        zoomTouch(MotionEvent.ACTION_UP,.51f)
+        zoomTouch(MotionEvent.ACTION_DOWN,.39f)
+        zoomTouch(MotionEvent.ACTION_UP,.39f)
         turn.intValue=90
         activity.capture("LockedLeft")
         turn.intValue=270
@@ -151,7 +183,7 @@ class ScreenTest {
         activity.capture("DuoCamera")
         current.value="Cover Story"
         activity.capture("GroupCamera")
-        activity.setContent { PhotoGallery(emptyList(),false) {} }
+        activity.setContent { PoseTheme(false) { PhotoGallery(emptyList(),false) {} } }
         activity.capture("EmptyGallery")
         framing.toggleLevel()
         check(!Framing(activity).level)
@@ -171,7 +203,7 @@ class ScreenTest {
         framing.select(PhotoRatio.Tall)
         if(framing.showTip) framing.toggleTip()
         activity.setContent {
-            MaterialTheme(colorScheme=darkColorScheme(primary=yellow)) {
+            PoseTheme(true) {
                 Box(Modifier.safeDrawingPadding()) {
                     CameraScreen(activity,pose,sample,poses.map { it.name },{},library,framing) {}
                 }
@@ -229,6 +261,7 @@ class ScreenTest {
         }
         sheet("Dark",poses,8,listOf(Color.Black))
         sheet("Light",poses,8,listOf(Color.White))
+        sheet("Pairs",poses.filter { it.sheet==Sheet.Pairs },3,listOf(Color(0xff252535),Color.White))
         sheet("Daily",poses.filter { it.sheet==Sheet.Fdaily },4,listOf(Color(0xfff7ede4)))
         sheet("Portraits",poses.filter { it.style==Style.Portrait },3,listOf(Color(0xff20232b),Color.White))
         val props=poses.filter { it.props.isNotEmpty() }
@@ -294,9 +327,11 @@ class ScreenTest {
             file.outputStream().use { sample.compress(Bitmap.CompressFormat.JPEG,90,it) }
             GalleryPhoto(Uri.fromFile(file),now-if(index<12) 0L else 86400000L)
         }
+        PhotoAlbums(activity).add("Weekend",photos.take(3).map { it.uri })
         var closed=false
+        val dark=mutableStateOf(false)
         activity.setContent {
-            MaterialTheme(colorScheme=darkColorScheme(primary=yellow)) {
+            PoseTheme(dark.value) {
                 PhotoGallery(photos,false) { closed=true }
             }
         }
@@ -309,13 +344,15 @@ class ScreenTest {
             }
         }
         waitForThumbnails()
+        activity.capture("GalleryLight")
+        dark.value=true
         activity.capture("GalleryGrid")
-        fun press(x:Float,hold:Long) {
+        fun press(x:Float,hold:Long,at:Float=.24f) {
             val start=SystemClock.uptimeMillis()
             for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
                 val props=MotionEvent.PointerProperties().apply { id=0;toolType=MotionEvent.TOOL_TYPE_FINGER }
                 val pos=MotionEvent.PointerCoords().apply {
-                    this.x=x*root.width; y=root.height*.24f; pressure=1f; size=1f
+                    this.x=x*root.width; y=root.height*at; pressure=1f; size=1f
                 }
                 val e=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,1,arrayOf(props),arrayOf(pos),
                     0,0,1f,1f,0,0,android.view.InputDevice.SOURCE_TOUCHSCREEN,0)
@@ -330,6 +367,18 @@ class ScreenTest {
                     }
                 } else loop.idleFor(Duration.ofMillis(if(action==MotionEvent.ACTION_DOWN) hold else 120L))
             }
+        }
+        press(.54f,60,.945f)
+        activity.capture("AlbumList")
+        press(.26f,60,.28f)
+        activity.capture("InsideAlbum")
+        press(.115f,60)
+        waitForThumbnails()
+        activity.capture("AlbumDetail")
+        repeat(3) {
+            activity.onBackPressedDispatcher.onBackPressed()
+            loop.idleFor(Duration.ofMillis(360))
+            check(!closed) { "Unexpected album back at step $it" }
         }
         press(.125f,850)
         press(.625f,60)
