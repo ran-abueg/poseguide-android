@@ -88,7 +88,7 @@ class PoseTest {
     }
     @Test fun flashByLens() {
         assertEquals(listOf(Flash.Off),flashModes(false,false))
-        assertEquals(listOf(Flash.Off,Flash.Screen),flashModes(true,false))
-        assertEquals(listOf(Flash.Off,Flash.Auto,Flash.On),flashModes(false,true))
+        assertEquals(listOf(Flash.Off,Flash.Screen,Flash.Torch),flashModes(true,false))
+        assertEquals(listOf(Flash.Off,Flash.Auto,Flash.On,Flash.Torch),flashModes(false,true))
     }
 }

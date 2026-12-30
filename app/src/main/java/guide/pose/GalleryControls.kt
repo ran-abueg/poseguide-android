@@ -63,7 +63,7 @@ internal fun SelectionBar(share:()->Unit,add:()->Unit,delete:()->Unit) {
 }
 
 @Composable
-internal fun AlbumGrid(albums:Map<String,List<GalleryPhoto>>,open:(String)->Unit) {
+internal fun AlbumGrid(albums:Map<String,List<GalleryPhoto>>,state:LazyGridState,open:(String)->Unit) {
     if(albums.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(30.dp),verticalArrangement=Arrangement.Center,
             horizontalAlignment=Alignment.CenterHorizontally) {
@@ -73,7 +73,7 @@ internal fun AlbumGrid(albums:Map<String,List<GalleryPhoto>>,open:(String)->Unit
         }
         return
     }
-    LazyVerticalGrid(GridCells.Adaptive(140.dp),Modifier.fillMaxSize(),contentPadding=PaddingValues(18.dp,14.dp,18.dp,108.dp),
+    LazyVerticalGrid(GridCells.Adaptive(140.dp),Modifier.fillMaxSize(),state=state,contentPadding=PaddingValues(18.dp,14.dp,18.dp,108.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
         albums.forEach { (name,items) ->
             item(key=name) {

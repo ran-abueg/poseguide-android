@@ -41,6 +41,14 @@ class Framing(context:Context) {
         prefs.edit().putBoolean("level",level).apply()
     }
 
+    var burst by mutableStateOf(false)
+    var orientationLocked by mutableStateOf(prefs.getBoolean("orientationLocked",false))
+        private set
+    fun toggleOrientation() {
+        orientationLocked=!orientationLocked
+        prefs.edit().putBoolean("orientationLocked",orientationLocked).apply()
+    }
+
     var open by mutableStateOf(false)
     var locked by mutableStateOf(false)
     // Keep manual adjustments across lens and aspect switches, but give each

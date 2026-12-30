@@ -183,6 +183,31 @@ class ScreenTest {
         activity.capture("DuoCamera")
         current.value="Cover Story"
         activity.capture("GroupCamera")
+        current.value="Heart to Heart"
+        framing.burst=true
+        framing.toggleOrientation()
+        framing.open=true
+        activity.capture("CaptureSettings")
+        framing.open=false
+        framing.toggleTip()
+        activity.capture("Heart")
+        fun tapAt(x:Float,y:Float) {
+            val startTime=SystemClock.uptimeMillis()
+            for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
+                val event=MotionEvent.obtain(startTime,SystemClock.uptimeMillis(),action,
+                    root.width*x,root.height*y,0)
+                event.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
+                root.dispatchTouchEvent(event)
+                event.recycle()
+                loop.idleFor(Duration.ofMillis(80))
+            }
+        }
+        tapAt(.262f,.04f)
+        activity.capture("Lighting")
+        tapAt(.39f,.205f)
+        activity.capture("ScreenLight")
+        framing.toggleOrientation()
+        framing.burst=false
         activity.setContent { PoseTheme(false) { PhotoGallery(emptyList(),false) {} } }
         activity.capture("EmptyGallery")
         framing.toggleLevel()
@@ -261,7 +286,7 @@ class ScreenTest {
         }
         sheet("Dark",poses,8,listOf(Color.Black))
         sheet("Light",poses,8,listOf(Color.White))
-        sheet("Pairs",poses.filter { it.sheet==Sheet.Pairs },3,listOf(Color(0xff252535),Color.White))
+        sheet("Pairs",poses.filter { it.sheet==Sheet.Pairs || it.sheet==Sheet.Heart },3,listOf(Color(0xff252535),Color.White))
         sheet("Daily",poses.filter { it.sheet==Sheet.Fdaily },4,listOf(Color(0xfff7ede4)))
         sheet("Portraits",poses.filter { it.style==Style.Portrait },3,listOf(Color(0xff20232b),Color.White))
         val props=poses.filter { it.props.isNotEmpty() }
@@ -302,6 +327,20 @@ class ScreenTest {
             }
             check(reviewing.value && hasImage())
             File("build/Review.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+            activity.setContent { PoseTheme(true) { Studio(photo,{},{}) } }
+            repeat(45) { loop.idleFor(Duration.ofMillis(32));Thread.sleep(24) }
+            activity.capture("Studio")
+            val start=SystemClock.uptimeMillis()
+            fun touch(action:Int) {
+                val event=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,root.width*.5f,root.height*.4f,0)
+                event.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
+                root.dispatchTouchEvent(event)
+                event.recycle()
+                loop.idleFor(Duration.ofMillis(60))
+            }
+            touch(MotionEvent.ACTION_DOWN)
+            activity.capture("StudioOriginal")
+            touch(MotionEvent.ACTION_UP)
             galleryGrid(activity)
         } finally {
             host.pause().stop().destroy()
@@ -328,11 +367,13 @@ class ScreenTest {
             GalleryPhoto(Uri.fromFile(file),now-if(index<12) 0L else 86400000L)
         }
         PhotoAlbums(activity).add("Weekend",photos.take(3).map { it.uri })
+        BestTakes(activity).mark(photos.take(5).zip(listOf(75,85,94,65,89)))
+        val entries=mutableStateOf(photos)
         var closed=false
         val dark=mutableStateOf(false)
         activity.setContent {
             PoseTheme(dark.value) {
-                PhotoGallery(photos,false) { closed=true }
+                PhotoGallery(entries.value,false,created={ entries.value=listOf(it)+entries.value }) { closed=true }
             }
         }
         val root=activity.window.decorView
@@ -375,6 +416,57 @@ class ScreenTest {
         press(.115f,60)
         waitForThumbnails()
         activity.capture("AlbumDetail")
+        press(.85f,60,.033f)
+        waitForThumbnails()
+        activity.capture("AlbumStudio")
+        press(.50f,60,.93f)
+        activity.capture("FilmPreview")
+        press(.82f,60,.93f)
+        activity.capture("SoftFlashPreview")
+        val copyUri=Uri.parse("content://media/external/images/media/5555")
+        val output=File(activity.cacheDir,"studio-export.jpg")
+        val provider=object:android.content.ContentProvider() {
+            override fun onCreate()=true
+            override fun insert(uri:Uri,values:android.content.ContentValues?):Uri {
+                check(values?.getAsInteger("is_pending")==1)
+                return copyUri
+            }
+            override fun update(uri:Uri,values:android.content.ContentValues?,where:String?,args:Array<out String>?):Int {
+                check(uri==copyUri && values?.getAsInteger("is_pending")==0)
+                return 1
+            }
+            override fun delete(uri:Uri,where:String?,args:Array<out String>?)=0
+            override fun getType(uri:Uri)="image/jpeg"
+            override fun query(uri:Uri,projection:Array<out String>?,selection:String?,
+                               args:Array<out String>?,order:String?)=null
+            override fun openFile(uri:Uri,mode:String)=android.os.ParcelFileDescriptor.open(output,
+                android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media",provider)
+        shadowOf(activity.contentResolver).registerOutputStreamSupplier(copyUri) { output.outputStream() }
+        shadowOf(activity.contentResolver).registerInputStreamSupplier(copyUri) { output.inputStream() }
+        val original=File(activity.cacheDir,"grid0.jpg")
+        val before=original.readBytes()
+        press(.86f,60,.033f)
+        waitForThumbnails()
+        check(output.exists() && original.readBytes().contentEquals(before))
+        check(!output.readBytes().contentEquals(before))
+        check(android.graphics.BitmapFactory.decodeFile(output.path).width==300)
+        check(PhotoAlbums(activity).members["Weekend"]?.size==4)
+        check(entries.value.first().uri==copyUri)
+        // The exported file and the viewer's Coil request finish independently.
+        val viewBitmap=Bitmap.createBitmap(root.width,root.height,Bitmap.Config.ARGB_8888)
+        fun copyVisible():Boolean {
+            root.draw(Canvas(viewBitmap))
+            return (10..30).map { viewBitmap.getPixel(root.width*it/40,root.height/2) }.distinct().size>=5
+        }
+        for(i in 0..150) {
+            loop.idleFor(Duration.ofMillis(40))
+            if(copyVisible()) break
+            Thread.sleep(25)
+        }
+        check(copyVisible()) { "Saved JPEG did not load in the album" }
+        activity.capture("EditedCopy")
         repeat(3) {
             activity.onBackPressedDispatcher.onBackPressed()
             loop.idleFor(Duration.ofMillis(360))
@@ -395,7 +487,7 @@ class ScreenTest {
         activity.onBackPressedDispatcher.onBackPressed()
         loop.idleFor(Duration.ofMillis(300))
         check(!closed) { "Back should clear selection first" }
-        press(.375f,60)
+        press(.875f,60)
         waitForThumbnails()
         activity.capture("GalleryDetail")
         activity.onBackPressedDispatcher.onBackPressed()

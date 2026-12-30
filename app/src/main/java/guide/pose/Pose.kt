@@ -14,7 +14,7 @@ enum class Style { Portrait, Sitting, Leaning, Standing, Floor, Walking;
 }
 enum class Prop { Handbag, Phone, Umbrella }
 enum class Sheet {
-    Original, Fsit, Msit, Flean, Mlean, Fstreet, Mstreet, Fstudio, Mstudio, Fprops, Mprops, Fdaily, Portraits, Duos, Pairs, Groups;
+    Original, Fsit, Msit, Flean, Mlean, Fstreet, Mstreet, Fstudio, Mstudio, Fprops, Mprops, Fdaily, Portraits, Duos, Pairs, Heart, Groups;
     val file get()=if(this==Original) "mannequins" else name.lowercase()
 }
 

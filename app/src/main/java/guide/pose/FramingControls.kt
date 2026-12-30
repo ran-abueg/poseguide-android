@@ -4,6 +4,7 @@ import androidx.compose.foundation.*
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
@@ -131,6 +132,11 @@ internal fun FramingPanel(state:Framing,screenAspect:Float,glass:CameraGlass,
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             guide()
+            Row(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                CameraSwitch("Lock rotation",state.orientationLocked,state::toggleOrientation,Modifier.weight(1.1f))
+                CameraSwitch("Burst · 5",state.burst,{ state.burst=!state.burst },Modifier.weight(1f))
+            }
             HorizontalDivider(Modifier.padding(horizontal=8.dp,vertical=6.dp),color=Color.White.copy(.19f))
             Text("Photo ratio",Modifier.padding(start=8.dp,top=4.dp,bottom=8.dp),
                 color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
@@ -198,5 +204,14 @@ fun TipButton(state:Framing,instruction:String,modifier:Modifier=Modifier) {
             if(visible) Text(instruction,Modifier.weight(1f,fill=false).padding(horizontal=8.dp),
                 fontSize=14.sp,lineHeight=18.sp,letterSpacing=0.sp,color=Color.White,textAlign=TextAlign.Center)
         }
+    }
+}
+
+@Composable
+private fun CameraSwitch(label:String,checked:Boolean,toggle:()->Unit,modifier:Modifier) {
+    Row(modifier.heightIn(min=48.dp).toggleable(checked,role=Role.Switch) { toggle() },
+        verticalAlignment=Alignment.CenterVertically) {
+        Text(label,Modifier.weight(1f),fontSize=13.sp,lineHeight=16.sp,letterSpacing=0.sp,color=Color.White)
+        Switch(checked,null,colors=SwitchDefaults.colors(checkedTrackColor=yellow,checkedThumbColor=Color.Black))
     }
 }

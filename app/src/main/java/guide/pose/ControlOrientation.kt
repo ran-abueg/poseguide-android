@@ -21,11 +21,13 @@ internal fun controlRotation(degrees:Int,displayRotation:Int,previous:Int):Int {
 }
 
 @Composable
-internal fun rememberControlRotation(activity:MainActivity):Int {
+internal fun rememberControlRotation(activity:MainActivity,locked:Boolean):Int {
     val view=LocalView.current
     var device by remember { mutableIntStateOf(-1) }
     var display by remember { mutableIntStateOf(view.display?.rotation ?: 0) }
-    DisposableEffect(activity,view) {
+    // Store the absolute display quadrant, including a residual turn in a fixed window.
+    val frozen=remember(locked) { if(device<0) display*90 else device }
+    DisposableEffect(activity,view,locked) {
         val manager=activity.getSystemService(DisplayManager::class.java)
         val listener=object:DisplayManager.DisplayListener {
             override fun onDisplayAdded(id:Int) {}
@@ -42,7 +44,7 @@ internal fun rememberControlRotation(activity:MainActivity):Int {
         }
         val observer=LifecycleEventObserver { _,event ->
             when(event) {
-                Lifecycle.Event.ON_RESUME -> if(sensor.canDetectOrientation()) sensor.enable()
+                Lifecycle.Event.ON_RESUME -> if(!locked && sensor.canDetectOrientation()) sensor.enable()
                 Lifecycle.Event.ON_PAUSE -> sensor.disable()
                 else -> Unit
             }
@@ -54,8 +56,16 @@ internal fun rememberControlRotation(activity:MainActivity):Int {
             sensor.disable()
         }
     }
-    return if(device<0) 0 else (device+360-display*90)%360
+    return relativeRotation(if(locked) frozen else device,display)
 }
+
+internal fun relativeRotation(turn:Int,display:Int)=if(turn<0) 0 else (turn+360-display*90)%360
+
+internal fun cameraTargetRotation(display:Int,controlTurn:Int)=(display+controlTurn/90)%4
+
+internal fun orientationPolicy(locked:Boolean)=if(locked)
+    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED
+else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
 
 // Rotate the entire interactive layer, including hit targets, in a locked or
 // letterboxed window. Leave CameraX and tracking in their own viewport coordinates.

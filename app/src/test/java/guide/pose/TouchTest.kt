@@ -110,6 +110,19 @@ class TouchTest {
         assertTrue(ratio.floatValue in 1.6f..1.9f)
         send(MotionEvent.ACTION_UP,.45f)
         assertFalse(dial)
+        val window=activity.window
+        window.attributes=window.attributes.apply { screenBrightness=.41f }
+        val light=androidx.compose.runtime.mutableStateOf(TorchSource.Display)
+        activity.setContent {
+            ContinuousLight(light.value,window,null,java.util.concurrent.Executor { it.run() }) {
+                error("Unexpected lighting error")
+            }
+        }
+        settle()
+        assertEquals(1f,window.attributes.screenBrightness,.001f)
+        light.value=TorchSource.None
+        settle()
+        assertEquals(.41f,window.attributes.screenBrightness,.001f)
         host.pause().stop().destroy()
     }
 

@@ -92,9 +92,20 @@ internal fun PhotoDock(latest:Uri?,incoming:Uri?,aspect:Float,landscape:Boolean,
 }
 
 @Composable
-internal fun PhotoViewer(photos:List<Uri>,initial:Int,title:String="Photos",close:()->Unit) {
+internal fun PhotoViewer(photos:List<Uri>,initial:Int,title:String="Photos",
+                         created:(GalleryPhoto)->Unit={},close:()->Unit) {
     val pager=rememberPagerState(initialPage=initial) { photos.size }
     val scope=rememberCoroutineScope()
+    val context=LocalContext.current
+    val best=remember { BestTakes(context) }
+    var editing by remember { mutableStateOf<Uri?>(null) }
+    editing?.let { uri ->
+        Studio(uri,{ editing=null }) { copy ->
+            editing=null
+            created(copy)
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().background(colors.background),horizontalAlignment=Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),
             verticalAlignment=Alignment.CenterVertically) {
@@ -102,7 +113,12 @@ internal fun PhotoViewer(photos:List<Uri>,initial:Int,title:String="Photos",clos
             Text(title,Modifier.weight(1f).padding(start=8.dp),color=colors.onSurface,
                 fontWeight=FontWeight.SemiBold,fontSize=18.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text("${pager.currentPage+1} / ${photos.size}",
-                Modifier.padding(end=8.dp),color=colors.primary,fontSize=14.sp)
+                Modifier.padding(end=6.dp),color=colors.onSurfaceVariant,fontSize=13.sp)
+            TextButton(onClick={ editing=photos.getOrNull(pager.currentPage) },
+                enabled=!pager.isScrollInProgress,colors=ButtonDefaults.textButtonColors(containerColor=colors.surfaceVariant)) {
+                Icon(Icons.Default.Edit,null,Modifier.size(16.dp))
+                Text(" Studio",fontSize=14.sp)
+            }
         }
         HorizontalPager(pager,Modifier.weight(1f),pageSpacing=12.dp,key={photos[it].toString()}) { i ->
             var unavailable by remember(photos[i]) { mutableStateOf(false) }
@@ -110,6 +126,11 @@ internal fun PhotoViewer(photos:List<Uri>,initial:Int,title:String="Photos",clos
                 if(unavailable) Text("Photo unavailable",color=colors.onSurface)
                 else AsyncImage(photos[i],"Photo ${i+1}",Modifier.fillMaxSize(),
                     contentScale=ContentScale.Fit,onError={ unavailable=true })
+                best.score(photos[i])?.let { score ->
+                    Text("★  Best Take  ·  $score%",Modifier.align(Alignment.TopCenter).padding(8.dp)
+                        .background(Color.Black.copy(.7f),CircleShape).padding(horizontal=14.dp,vertical=6.dp),
+                        fontSize=13.sp,color=yellow)
+                }
             }
         }
         val strip=rememberLazyListState(initialFirstVisibleItemIndex=initial)

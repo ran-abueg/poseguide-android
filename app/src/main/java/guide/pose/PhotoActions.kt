@@ -15,7 +15,7 @@ internal data class GalleryPhoto(val uri:Uri,val timestamp:Long) {
 
 // CameraX may return the primary volume, while the gallery queries all external images.
 // Keep the original URI for display and file operations, normalize only the membership key.
-private fun albumId(uri:String)=uri.replaceFirst(
+internal fun albumId(uri:String)=uri.replaceFirst(
     "content://media/external_primary/images/media/", "content://media/external/images/media/"
 )
 

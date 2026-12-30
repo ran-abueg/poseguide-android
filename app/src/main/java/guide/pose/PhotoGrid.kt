@@ -18,6 +18,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -63,6 +65,8 @@ internal fun PhotoGrid(
     photos:List<GalleryPhoto>,columns:Int,maximum:Int,state:LazyGridState,
     selected:Set<Uri>,resize:(Int)->Unit,toggle:(Uri)->Unit,open:(Uri)->Unit
 ) {
+    val context=LocalContext.current
+    val best=remember { BestTakes(context) }
     val days=remember(photos) { photos.groupBy { it.date } }
     val today=LocalDate.now()
     val haptics=LocalHapticFeedback.current
@@ -100,6 +104,10 @@ internal fun PhotoGrid(
                         }).semantics { this.selected=marked }) {
                     AsyncImage(p.uri,"$label, photo ${i+1}",Modifier.fillMaxSize().scale(size),
                         contentScale=ContentScale.Crop)
+                    if(!choosing && best.score(p.uri)!=null) {
+                        Icon(Icons.Default.Star,"Best Take",Modifier.align(Alignment.TopStart).padding(4.dp)
+                            .size(21.dp).background(Color.Black.copy(.62f),CircleShape).padding(3.dp),tint=yellow)
+                    }
                     if(choosing) {
                         if(marked) Box(Modifier.matchParentSize().background(Color.Black.copy(.22f)))
                         Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(21.dp)
