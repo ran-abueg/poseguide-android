@@ -42,6 +42,8 @@ class ScreenTest {
     // Keep Compose on a single simulated main looper across all captures.
     @Test fun screenshots() {
         render(false)
+        RuntimeEnvironment.setQualifiers("w892dp-h412dp-land-xxhdpi")
+        landscape()
         RuntimeEnvironment.setQualifiers("w600dp-h800dp-xhdpi")
         transparentGuides()
         RuntimeEnvironment.setQualifiers("sw800dp-w800dp-h1280dp-xhdpi")
@@ -128,8 +130,6 @@ class ScreenTest {
         framing.select(PhotoRatio.Full)
         activity.capture("Full")
         framing.toggleTip()
-        framing.select(PhotoRatio.Wide)
-        activity.capture("Wide")
         framing.select(PhotoRatio.Full)
         framing.select(GridLines.Thirds)
         current.value="Center Stage"
@@ -142,6 +142,35 @@ class ScreenTest {
         framing.toggleLevel()
         check(!Framing(activity).level)
         framing.toggleLevel()
+        host.pause().stop().destroy()
+    }
+
+    private fun landscape() {
+        val host=Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity=host.get()
+        val library=LibraryState(activity)
+        val framing=Framing(activity)
+        val pose=poses.single { it.name=="Cover Story" }
+        val sample=javaClass.getResourceAsStream("/garden.png")!!.use {
+            android.graphics.BitmapFactory.decodeStream(it).asImageBitmap()
+        }
+        framing.select(PhotoRatio.Tall)
+        if(framing.showTip) framing.toggleTip()
+        activity.setContent {
+            MaterialTheme(colorScheme=darkColorScheme(primary=yellow)) {
+                Box(Modifier.safeDrawingPadding()) {
+                    CameraScreen(activity,pose,sample,poses.map { it.name },{},library,framing) {}
+                }
+            }
+        }
+        activity.capture("Landscape")
+        check(activity.window.decorView.width>activity.window.decorView.height)
+        framing.open=true
+        activity.capture("LandscapeSettings")
+        framing.open=false
+        framing.toggleTip()
+        framing.select(PhotoRatio.Full)
+        activity.capture("LandscapeFull")
         host.pause().stop().destroy()
     }
 

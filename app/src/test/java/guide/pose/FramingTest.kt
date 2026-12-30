@@ -5,7 +5,10 @@ import org.junit.Test
 
 class FramingTest {
     @Test fun presetsAndGrids() {
-        assertEquals(listOf(1f,.75f,.5625f,.46f,16f/9),PhotoRatio.entries.map { it.aspect(.46f) })
+        assertEquals(listOf(1f,.75f,.5625f,.46f),PhotoRatio.entries.map { it.aspect(.46f) })
+        assertEquals(listOf(1f,4f/3,16f/9,2.2f),PhotoRatio.entries.map { it.aspect(2.2f) })
+        assertEquals(listOf("1:1","4:3","16:9","Full"),PhotoRatio.entries.map { it.label(2f) })
+        assertEquals(listOf("1:1","3:4","9:16","Full"),PhotoRatio.entries.map { it.label(.5f) })
         assertEquals(1f/3,GridLines.Thirds.fraction,1e-6f)
         assertEquals(.618034f,1-GridLines.Golden.fraction,1e-6f)
     }
@@ -17,10 +20,10 @@ class FramingTest {
         assertEquals(.3f,p.transform(Point(0f,0f),Point(0f,0f),0f).zoom,1e-5f)
     }
     @Test fun trackerFollowsGuideForAllPoses() {
-        for(p in poses) for(r in PhotoRatio.entries) for(mirror in listOf(false,true)) {
+        for(screen in listOf(.46f,2.2f)) for(p in poses) for(r in PhotoRatio.entries) for(mirror in listOf(false,true)) {
             val target=p.target(mirror)
             for(position in listOf(Placement(),Placement(.63f,.36f,.69f))) {
-                val frame=GuideFrame(p,r.aspect(.46f),position)
+                val frame=GuideFrame(p,r.aspect(screen),position)
                 val observed=target.map(frame::project)
                 assertEquals("${p.name} $r $position",100,frame.match(target,observed).score)
                 assertTrue(observed.all { it.x in 0f..1f && it.y in 0f..1f })

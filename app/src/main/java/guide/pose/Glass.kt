@@ -17,20 +17,30 @@ import androidx.compose.ui.unit.*
 fun Modifier.glass(
     shape:Shape=CircleShape, dark:Boolean=false, active:Boolean=false, depth:Dp=3.dp
 ):Modifier {
-    val fill=when {
-        dark && active -> listOf(0x9978612c,0x95362c1b,0x99504325)
-        dark -> listOf(0xd84a4d58,0xd51f2028,0xd52d3039)
-        active -> listOf(0xff5eaaff,0xff1677ee,0xff0865df)
-        else -> listOf(0xfaffffff,0xadffffff,0xe1f7fbff)
+    if(dark) {
+        val edge=Brush.linearGradient(
+            0f to Color.White.copy(.78f),.24f to Color.White.copy(.26f),
+            .55f to Color.White.copy(.09f),.84f to Color.White.copy(.34f),1f to Color.White.copy(.64f))
+        return clip(shape)
+            .background(Brush.verticalGradient(
+                0f to Color(0x542b2d32), .45f to Color(0x7108090d),1f to Color(0x640d0e13)))
+            .border(.85.dp,edge,shape)
+            .drawWithCache {
+                val light=Brush.verticalGradient(0f to Color.White.copy(.23f),
+                    .14f to Color.White.copy(.05f),.48f to Color.Transparent,
+                    .86f to Color.White.copy(.02f),1f to Color.White.copy(.12f))
+                onDrawBehind { drawRect(light) }
+            }
     }
-    val rim=if(dark) listOf(0x85ffffff,0x13ffffff,0x38ffffff)
-        else listOf(0xffffffff,0x52ffffff,0xdbffffff)
+    val fill=if(active) listOf(0xff5eaaff,0xff1677ee,0xff0865df)
+        else listOf(0xfaffffff,0xadffffff,0xe1f7fbff)
+    val rim=listOf(0xffffffff,0x52ffffff,0xdbffffff)
     return shadow(depth,shape,clip=false,ambientColor=Color(0xff596489),spotColor=Color(0xff364670))
         .clip(shape)
         .background(Brush.verticalGradient(fill.map { Color(it) }))
         .border(1.dp,Brush.linearGradient(rim.map { Color(it) }),shape)
         .drawWithCache {
-            val gleam=Brush.radialGradient(listOf(Color.White.copy(if(dark || active) .19f else .54f),
+            val gleam=Brush.radialGradient(listOf(Color.White.copy(if(active) .19f else .54f),
                 Color.Transparent),Offset(size.width*.27f,-size.height*.24f),size.height*.88f)
             onDrawBehind { drawRect(gleam) }
         }

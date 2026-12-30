@@ -22,15 +22,37 @@ import java.time.Duration
 @Config(sdk=[34], qualifiers="w412dp-h892dp-xxhdpi")
 class TouchTest {
     @Test fun cameraXCenterCropForEachPreset() {
-        val bounds=RectF(0f,0f,3000f,4000f)
+        for(screen in listOf(9f/20,20f/9)) {
+        val bounds=if(screen>1) RectF(0f,0f,4000f,3000f) else RectF(0f,0f,3000f,4000f)
         for(preset in PhotoRatio.entries) for(front in listOf(false,true)) {
-            val ratio=preset.aspect(9f/20)
+            val ratio=preset.aspect(screen)
             val rect=ViewPorts.getScaledRect(bounds,Rational((ratio*14400).toInt(),14400),
                 ViewPort.FILL_CENTER,front,0,0)
             assertEquals(ratio,rect.width()/rect.height(),.001f)
             assertEquals(bounds.centerX(),rect.centerX(),.01f)
             assertEquals(bounds.centerY(),rect.centerY(),.01f)
         }
+        }
+    }
+
+    @Test fun rotationAndLegacyPreference() {
+        val app=RuntimeEnvironment.getApplication()
+        val prefs=app.getSharedPreferences("framing",0)
+        prefs.edit().putString("ratio","Wide").commit()
+        val state=Framing(app)
+        assertEquals(PhotoRatio.Full,state.ratio)
+        state.select(PhotoRatio.Tall)
+        val initial=state.placement
+        state.orient(true)
+        assertEquals(16f/9,state.ratio.aspect(2f),.001f)
+        state.orient(false)
+        assertEquals(initial,state.placement)
+        state.placement=Placement(.35f,.52f,.79f)
+        state.locked=true
+        state.orient(true)
+        assertTrue(state.locked)
+        assertEquals(Placement(.35f,.52f,.79f),state.placement)
+        assertEquals(PhotoRatio.Tall,Framing(app).ratio)
     }
 
     @Test fun movePinchAndToggleInstruction() {
@@ -84,8 +106,9 @@ class TouchTest {
         send(MotionEvent.ACTION_UP,.4f)
         assertEquals(initial.zoom*.5f,state.placement.zoom,.01f)
         for (visible in listOf(false,true)) {
-            send(MotionEvent.ACTION_DOWN,.5f,y=.026f)
-            send(MotionEvent.ACTION_UP,.5f,y=.026f)
+            val x=if(visible) .93f else .5f
+            send(MotionEvent.ACTION_DOWN,x,y=.026f)
+            send(MotionEvent.ACTION_UP,x,y=.026f)
             assertEquals(visible,state.showTip)
         }
         host.pause().stop().destroy()

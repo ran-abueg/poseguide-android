@@ -57,8 +57,10 @@ private val palettes=listOf(
 fun PoseCard(pose:Pose,index:Int,saved:Boolean,toggle:()->Unit,choose:()->Unit) {
     val (a,b)=palettes[index%palettes.size]
     val shape=RoundedCornerShape(29.dp)
-    Column(Modifier.shadow(5.dp,shape,spotColor=Color(0xff7683a9)).bounce(shape=shape,compact=true,onClick=choose)
-        .background(Color.White.copy(.72f)).border(1.dp,Color.White.copy(.90f),shape)) {
+    Column(Modifier.shadow(5.dp,shape,spotColor=Color(0xff7683a9))
+        .bounce(shape=shape,compact=true,onClick=choose)
+        .clip(shape).background(Color.White.copy(.62f))
+        .border(1.dp,Color.White.copy(.90f),shape)) {
         Box(Modifier.fillMaxWidth().aspectRatio(.93f).padding(3.dp).clip(RoundedCornerShape(26.dp))
             .background(Brush.linearGradient(listOf(Color(a),Color(b))))
             .drawWithCache {

@@ -90,12 +90,12 @@ fun GuideGestures(framing:Framing, touching:(Boolean)->Unit, focus:(Offset)->Uni
 }
 
 @Composable
-fun FramingButton(state:Framing,enabled:Boolean) {
-    val accent=if(state.open || state.grid!=GridLines.Off) yellow else Color.White
+fun FramingButton(state:Framing,screenAspect:Float,enabled:Boolean) {
+    val label=state.ratio.label(screenAspect)
     Box(Modifier.size(49.dp,44.dp).bounce(enabled=enabled) { state.open=!state.open }
-        .semantics { contentDescription="Photo ratio and grid, ${state.ratio.title}, ${state.grid.title}" },
+        .semantics { contentDescription="Photo ratio and grid, $label, ${state.grid.title}" },
         contentAlignment=Alignment.Center) {
-        Text(state.ratio.shortName,color=if(enabled)accent else Color.Gray,fontWeight=FontWeight.SemiBold,
+        Text(label,color=if(enabled) yellow else Color.Gray,fontWeight=FontWeight.SemiBold,
             fontSize=13.sp,letterSpacing=0.sp)
     }
 }
@@ -103,56 +103,79 @@ fun FramingButton(state:Framing,enabled:Boolean) {
 @Composable
 private fun RowScope.Choice(title:String,active:Boolean,action:()->Unit,icon:@Composable (Color)->Unit) {
     val color=if(active) yellow else Color.White
-    Column(Modifier.weight(1f).padding(horizontal=2.dp).bounce(onClick=action)
-        .glass(dark=true,active=active).semantics { selected=active }.padding(vertical=7.dp),
+    val highlight=if(active) Modifier.background(Color.White.copy(.17f),CircleShape)
+        .border(.8.dp,Color.White.copy(.34f),CircleShape) else Modifier
+    Column(Modifier.weight(1f).bounce(onClick=action).then(highlight)
+        .semantics { selected=active }.padding(vertical=8.dp),
         horizontalAlignment=Alignment.CenterHorizontally) {
-        Box(Modifier.height(27.dp),contentAlignment=Alignment.Center) { icon(color) }
+        Box(Modifier.height(22.dp),contentAlignment=Alignment.Center) { icon(color) }
         Spacer(Modifier.height(4.dp))
         Text(title,color=color,fontSize=12.sp,letterSpacing=0.sp,textAlign=TextAlign.Center,
-            fontWeight=if(active) FontWeight.SemiBold else FontWeight.Normal)
+            fontWeight=if(active) FontWeight.SemiBold else FontWeight.Medium)
     }
 }
 
 @Composable
-fun FramingPanel(state:Framing,screenAspect:Float,guide:@Composable ()->Unit) {
+private fun Options(content:@Composable RowScope.()->Unit) {
+    Row(Modifier.fillMaxWidth().background(Color.Black.copy(.21f),CircleShape)
+        .border(.7.dp,Color.White.copy(.16f),CircleShape).padding(4.dp),
+        verticalAlignment=Alignment.CenterVertically,content=content)
+}
+
+@Composable
+internal fun FramingPanel(state:Framing,screenAspect:Float,glass:CameraGlass,
+                          header:@Composable RowScope.()->Unit,guide:@Composable ()->Unit) {
     val entry=remember { Animatable(0f) }
     LaunchedEffect(Unit) { entry.animateTo(1f,spring(dampingRatio=.86f,stiffness=380f)) }
-    Column(Modifier.fillMaxWidth().padding(vertical=6.dp).graphicsLayer {
-        translationY=(1f-entry.value)*52.dp.toPx()
+    val shape=RoundedCornerShape(32.dp)
+    val frost=with(glass) { Modifier.frost(.76f) }
+    Column(Modifier.widthIn(max=if(screenAspect>1f) 366.dp else 460.dp).fillMaxWidth().graphicsLayer {
+        translationY=(1f-entry.value)*40.dp.toPx()
         alpha=entry.value.coerceIn(0f,1f)
-    }.glass(RoundedCornerShape(32.dp),dark=true)
-        .background(Color(0xad11131a)).verticalScroll(rememberScrollState()).padding(12.dp)) {
-        guide()
-        Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth()) {
-            Text("Photo ratio",modifier=Modifier.weight(1f).padding(start=8.dp),color=Color.White,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
-            Text("Done",Modifier.bounce { state.open=false }.padding(12.dp),color=yellow,fontSize=16.sp)
+    }.clip(shape).then(frost)
+        .background(Brush.verticalGradient(listOf(Color(0x80111216),Color(0x99090a0c))))
+        .border(1.dp,Brush.linearGradient(listOf(Color.White.copy(.69f),
+            Color.White.copy(.12f),Color.White.copy(.39f))),shape)
+        .padding(12.dp)) {
+        // Keep the dismiss action fixed even on very short landscape screens.
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            header()
+            RoundButton({state.open=false},Modifier.padding(start=5.dp),diameter=40.dp) {
+                Icon(Icons.Default.Close,"Close settings",Modifier.size(22.dp),tint=Color.White)
+            }
         }
-        Row(Modifier.fillMaxWidth()) {
-            PhotoRatio.entries.forEach { item ->
-                Choice(if(item==PhotoRatio.Wide)"Wide" else item.title,item==state.ratio,{state.select(item)}) { tint ->
-                    Canvas(Modifier.size(32.dp,24.dp)) {
-                        val ratio=item.aspect(screenAspect)
-                        val width=minOf(size.width,size.height*ratio)
-                        val height=width/ratio
-                        drawRoundRect(tint,Offset((size.width-width)/2,(size.height-height)/2),Size(width,height),
-                            CornerRadius(3.dp.toPx()),Stroke(1.6.dp.toPx()))
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            guide()
+            HorizontalDivider(Modifier.padding(horizontal=8.dp,vertical=6.dp),color=Color.White.copy(.19f))
+            Text("Photo ratio",Modifier.padding(start=8.dp,top=4.dp,bottom=8.dp),
+                color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
+            Options {
+                PhotoRatio.entries.forEach { item ->
+                    Choice(item.label(screenAspect),item==state.ratio,{state.select(item)}) { tint ->
+                        Canvas(Modifier.size(27.dp,20.dp)) {
+                            val ratio=item.aspect(screenAspect)
+                            val width=minOf(size.width,size.height*ratio)
+                            val height=width/ratio
+                            drawRoundRect(tint,Offset((size.width-width)/2,(size.height-height)/2),Size(width,height),
+                                CornerRadius(3.dp.toPx()),Stroke(1.5.dp.toPx()))
+                        }
                     }
                 }
             }
-        }
-        HorizontalDivider(Modifier.padding(horizontal=8.dp,vertical=8.dp),color=Color.White.copy(.13f))
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            Text("Level",Modifier.weight(1f).padding(start=8.dp),color=Color.White,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
-            Switch(checked=state.level,onCheckedChange={ state.toggleLevel() },
-                colors=SwitchDefaults.colors(checkedTrackColor=yellow,checkedThumbColor=Color.Black))
-        }
-        Text("Grid",Modifier.padding(start=8.dp,bottom=5.dp),color=Color.White,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
-        Row(Modifier.fillMaxWidth()) {
-            GridLines.entries.forEach { item ->
-                Choice(item.title,item==state.grid,{state.select(item)}) { tint ->
-                    Canvas(Modifier.size(29.dp,22.dp)) {
-                        drawRoundRect(tint,cornerRadius=CornerRadius(3.dp.toPx()),style=Stroke(1.4.dp.toPx()))
-                        gridLines(item,tint,1.dp.toPx())
+            Row(Modifier.padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text("Grid",Modifier.weight(1f),color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
+                Text("Level",Modifier.padding(end=8.dp),color=Color.White,fontSize=14.sp)
+                Switch(checked=state.level,onCheckedChange={ state.toggleLevel() },
+                    modifier=Modifier.semantics { contentDescription="Level" },
+                    colors=SwitchDefaults.colors(checkedTrackColor=yellow,checkedThumbColor=Color.Black))
+            }
+            Options {
+                GridLines.entries.forEach { item ->
+                    Choice(item.title,item==state.grid,{state.select(item)}) { tint ->
+                        Canvas(Modifier.size(25.dp,19.dp)) {
+                            drawRoundRect(tint,cornerRadius=CornerRadius(3.dp.toPx()),style=Stroke(1.4.dp.toPx()))
+                            gridLines(item,tint,1.dp.toPx())
+                        }
                     }
                 }
             }
@@ -184,17 +207,17 @@ fun GuideRow(state:Framing,opacity:Float,enabled:Boolean,set:(Float)->Unit) {
 @Composable
 fun TipButton(state:Framing,instruction:String,modifier:Modifier=Modifier) {
     val visible=state.showTip
-    Box(modifier.padding(horizontal=8.dp,vertical=3.dp)
-        .defaultMinSize(44.dp,44.dp).bounce { state.toggleTip() }
-        .semantics { contentDescription=if(visible) "Hide pose instructions" else "Show pose instructions" },
-        contentAlignment=Alignment.Center) {
-        Row(Modifier.glass(dark=true)
-            .padding(horizontal=if(visible) 17.dp else 9.dp,vertical=6.dp),
+    Box(modifier.fillMaxWidth().padding(vertical=4.dp),
+        contentAlignment=if(visible) Alignment.Center else Alignment.CenterEnd) {
+        Row(Modifier.widthIn(max=440.dp).heightIn(min=44.dp).bounce { state.toggleTip() }
+            .semantics { contentDescription=if(visible) "Hide pose instructions" else "Show pose instructions" }
+            .glass(dark=true).padding(horizontal=if(visible) 16.dp else 11.dp,vertical=7.dp),
             verticalAlignment=Alignment.CenterVertically) {
-            if(visible) Text(instruction,Modifier.weight(1f,fill=false).padding(end=6.dp),
+            Icon(Icons.Default.Info,null,Modifier.size(18.dp),tint=Color.White)
+            if(visible) Text(instruction,Modifier.weight(1f,fill=false).padding(horizontal=8.dp),
                 fontSize=14.sp,lineHeight=18.sp,letterSpacing=0.sp,color=Color.White,textAlign=TextAlign.Center)
             Icon(if(visible)Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                null,Modifier.size(21.dp),tint=Color.White)
+                null,Modifier.size(18.dp),tint=Color.White)
         }
     }
 }

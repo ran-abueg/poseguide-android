@@ -4,15 +4,16 @@ import android.content.Context
 import androidx.compose.runtime.*
 import kotlin.math.min
 
-enum class PhotoRatio(val title:String,val shortName:String=title) {
-    Square("1:1"), Portrait("3:4"), Tall("9:16"), Full("Full"), Wide("Widescreen","16:9");
+enum class PhotoRatio(private val portrait:String,private val landscape:String=portrait) {
+    Square("1:1"), Portrait("3:4","4:3"), Tall("9:16","16:9"), Full("Full");
+
+    fun label(screen:Float)=if(screen>1f) landscape else portrait
 
     fun aspect(screen:Float) = when(this) {
         Square -> 1f
-        Portrait -> .75f
-        Tall -> 9f/16
+        Portrait -> if(screen>1f) 4f/3 else 3f/4
+        Tall -> if(screen>1f) 16f/9 else 9f/16
         Full -> screen
-        Wide -> 16f/9
     }
 }
 
@@ -46,9 +47,17 @@ class Framing(context:Context) {
     // newly selected pose its own starting composition.
     private var composition=Placement()
     private var group=false
+    private var landscape=false
+    fun orient(horizontal:Boolean) {
+        val reset=placement==initial && !locked
+        landscape=horizontal
+        if(reset) placement=initial
+    }
     // On long previews the controls float over the image. Start the figure
     // between the tool strip and shutter and keep its full drag range.
-    private val initial get()=if(ratio==PhotoRatio.Full || ratio==PhotoRatio.Tall)
+    private val initial get()=if(landscape)
+        composition.copy(y=.51f+(composition.y-.54f)*.8f,zoom=composition.zoom*.92f)
+        else if(ratio==PhotoRatio.Full || ratio==PhotoRatio.Tall)
         composition.copy(y=.48f+(composition.y-.54f)*.8f,zoom=composition.zoom*(if(group) .96f else .81f))
         else composition
     var placement by mutableStateOf(initial)

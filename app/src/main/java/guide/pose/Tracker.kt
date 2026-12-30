@@ -11,6 +11,7 @@ import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 
 class Tracker(val context: Context, val front: Boolean,
               val requestedPeople:()->Int,
+              val backdrop:(Bitmap)->Unit,
               val report: (List<List<Point?>>?)->Unit): ImageAnalysis.Analyzer {
     private var detector: PoseLandmarker? = null
     private var disabled = false
@@ -36,6 +37,7 @@ class Tracker(val context: Context, val front: Boolean,
             val crop = frame.cropRect
             val upright = Bitmap.createBitmap(frame.toBitmap(),crop.left,crop.top,crop.width(),crop.height(),
                 Matrix().apply { postRotate(frame.imageInfo.rotationDegrees.toFloat()) },true)
+            backdrop(upright)
             val image = BitmapImageBuilder(upright).build()
             val bodies = try { model.detect(image).landmarks() } finally { image.close() }
             val indices = if (front) listOf(11,12,13,14,15,16,23,24,25,26,27,28,0)

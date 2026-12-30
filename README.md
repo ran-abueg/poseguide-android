@@ -1,27 +1,28 @@
-# Pose Guide 0.6.0
+# Pose Guide 0.7.0
 
-A free portrait camera with 106 mannequin guides, offline pose matching and hands-free capture. Built with Kotlin, Compose, CameraX and MediaPipe. This is a debug prototype.
+A free Android camera with 106 mannequin guides, offline pose matching and hands-free capture. Built with Kotlin, Compose, CameraX and MediaPipe. This is a debug prototype.
 
 ## Try it
 
 Download [Pose Guide.apk](https://raw.githubusercontent.com/ran-abueg/poseguide-android/downloads/Pose%20Guide.apk) for Android 8 or newer. This is a debug build. Open the file and allow installation from the download app if prompted. Alternatively use `adb install -r "Pose Guide.apk"` with a connected phone.
 
-The app uses portrait orientation on phones and tablets. The library expands from two columns to three at 600 dp and four at 800 dp. The app uses the available lens on single-camera devices and disables lens switching.
+The camera follows the device orientation on phones and tablets. The library expands from two columns to three at 600 dp and four at 800 dp. The app uses the available lens on single-camera devices and disables lens switching.
 
 1. Pick any pose. The Female and Male filters are just collections. Allow camera access and, on Android 8–9, storage access to save photos.
-2. Prop up the phone vertically. Tap the circular arrows to change lenses, tap the preview to focus and use the zoom presets to change magnification.
+2. Prop up the phone upright or on its side. Tap the circular arrows to change lenses, tap the preview to focus and use the zoom presets to change magnification.
 3. For full-body poses, keep shoulders, wrists and ankles visible. For close-ups, frame your face and shoulders and include the hand if shown. Directions refer to the sides of the screen. Tap the sliders at bottom left to adjust guide opacity, lock the guide or favorite a pose.
 4. Tap the shutter to save a clean photo to the gallery. Tap the timer to cycle through off, 3, 5 and 10 seconds. Tap the shutter during countdown to cancel.
 5. For one hands-free photo, tap the target icon at the far right of the top strip to turn on Auto. Hold a match of at least 90% for 1.5 seconds to start a three-second countdown. Losing alignment cancels that countdown. Turn Auto off to disarm it.
 
 ## Frame a shot
 
-- Tap the ratio in the top bar. New installations start on **Full**. Existing ratio preferences are preserved. Pick **1:1**, **3:4**, **9:16**, **Full** (the screen aspect ratio) or **Wide** (a horizontal 16:9 crop). Keep the phone upright. This badge always shows the current format.
-- In that panel, choose **Off**, **Rule of thirds** or **Golden ratio** and tap **Done**. The grid, instructions, level and guide only appear in the preview.
+- Tap the ratio or the sliders icon to open settings. Choose **1:1**, **3:4**, **9:16** or **Full**. Turning the phone sideways automatically changes 3:4 to 4:3 and 9:16 to 16:9. Square stays square and Full uses the available viewfinder in either orientation. Full is the default for new installations and replaces the old Wide preference.
+- Only the sharp part of the viewfinder is in the shot. The soft edges outside the crop, grid, instructions, level, controls and guide are excluded from photos.
+- In settings, choose **Off**, **Rule of thirds** or **Golden ratio**. Changes take effect immediately. Tap **×** at the top right of the panel, tap outside it or use Android Back to close it.
 - **Level** uses gravity or the accelerometer when available. The horizon line turns yellow when horizontal. Align the moving cross with the center mark until it turns yellow to square up the phone. Near a tabletop, only the cross is shown. Turn the level off in the sliders panel to hide both marks.
 - Drag anywhere on the preview to position the guide. Pinch with two fingers to resize it. Pose matching follows the adjusted guide. Keep its joints in view for automatic capture.
 - Tap the lock beside **Guide** to hold the guide steady and pinch to zoom the camera. Tap it again to edit. The curved arrow beside the percentage resets and unlocks the guide.
-- Tap the tip at the top to hide it. Tap the down arrow to show it again. Live alignment feedback stays visible. The app remembers the tip setting, ratio and grid between sessions.
+- Tap the tip at the top to hide it. Tap the information button on the right to show the centered instruction again. Live alignment feedback stays visible. The app remembers the tip setting, ratio and grid between sessions.
 
 ## Browse and capture
 
@@ -49,7 +50,7 @@ The bundled [Pose Landmarker Lite model](https://storage.googleapis.com/mediapip
 
 ## Device checks before release
 
-Check framing against saved photos at all five ratios on both lenses. Verify hardware and selfie flash, front and rear framing, mirrored directions, permission denial, background/resume, timer cancellation, low light, gallery output and airplane mode. Scores are approximate and need calibration across body types and devices. In duo and group modes the app requests two to four poses from MediaPipe. It sorts people by hip position from screen left to right and compares shoulder, hip and ankle centers and visible wrists. The lowest match determines the score. Missing subjects block automatic capture. Test on a real device with different arrangements, overlapping limbs and in low light. Detection can be slower with more people, and overlapping figures can affect tracking. Debug builds are for testing.
+Check framing against saved photos at all four ratios in both orientations on both lenses. Verify hardware and selfie flash, front and rear framing, mirrored directions, permission denial, background/resume, timer cancellation, low light, gallery output and airplane mode. Scores are approximate and need calibration across body types and devices. In duo and group modes the app requests two to four poses from MediaPipe. It sorts people by hip position from screen left to right and compares shoulder, hip and ankle centers and visible wrists. The lowest match determines the score. Missing subjects block automatic capture. Test on a real device with different arrangements, overlapping limbs and in low light. Detection can be slower with more people, and overlapping figures can affect tracking. Debug builds are for testing.
 
 ## Screenshots
 
@@ -75,4 +76,10 @@ Android UI test renders. The camera examples use a simulated camera background a
 
 <img src="docs/Framing.png" width="300" alt="Framing options and rule of thirds"> <img src="docs/Square.png" width="300" alt="Repositioned guide with golden ratio grid and hidden tip">
 
-<img src="docs/Tall.png" width="230" alt="Tall crop"> <img src="docs/Full.png" width="230" alt="Full crop"> <img src="docs/Wide.png" width="230" alt="Wide crop">
+<img src="docs/Tall.png" width="230" alt="Tall crop"> <img src="docs/Full.png" width="230" alt="Full crop">
+
+<img src="docs/Landscape.png" width="640" alt="Landscape 16:9 with the info button on the right">
+
+<img src="docs/LandscapeSettings.png" width="640" alt="Landscape camera settings">
+
+<img src="docs/LandscapeFull.png" width="640" alt="Full landscape preview with centered instructions">
