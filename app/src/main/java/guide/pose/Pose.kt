@@ -22,7 +22,6 @@ data class Pose(val sheet:Sheet, val collection:CollectionType, val style:Style,
         if (style==Style.Sitting) append("seated sit bench ")
         if (style==Style.Sitting && (sheet==Sheet.Fstudio || sheet==Sheet.Mstudio)) append("chair ")
         if (style==Style.Floor) append("ground sitting ")
-        if (collection==CollectionType.Male) append("guy man men") else append("woman women")
     }.lowercase()
     // A reflected guide also swaps anatomical sides. A back-facing subject
     // reverses that ordering again when observed by the detector.

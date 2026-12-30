@@ -39,9 +39,10 @@ class TouchTest {
         val state=Framing(activity)
         val root=activity.window.decorView
         var touched=false
+        var taps=0
         activity.setContent {
             Box(Modifier.fillMaxSize()) {
-                GuideGestures(state,{touched=it},{})
+                GuideGestures(state,{touched=it},{taps++})
                 TipButton(state,"Look ahead",Modifier.align(androidx.compose.ui.Alignment.TopCenter))
             }
         }
@@ -61,11 +62,17 @@ class TouchTest {
             event.recycle()
             settle()
         }
+        send(MotionEvent.ACTION_DOWN,.5f)
+        send(MotionEvent.ACTION_MOVE,.502f)
+        send(MotionEvent.ACTION_UP,.502f)
+        assertEquals(1,taps)
+        assertEquals(Placement(),state.placement)
         send(MotionEvent.ACTION_DOWN,.45f)
         assertTrue(touched)
         send(MotionEvent.ACTION_MOVE,.55f,y=.55f)
         send(MotionEvent.ACTION_UP,.55f,y=.55f)
         assertFalse(touched)
+        assertEquals(1,taps)
         assertEquals(.6f,state.placement.x,.01f)
         assertEquals(.59f,state.placement.y,.01f)
         send(MotionEvent.ACTION_DOWN,.3f)

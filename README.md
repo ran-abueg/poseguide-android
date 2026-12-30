@@ -1,10 +1,12 @@
-# PoseGuide 0.4.0
+# Pose Guide 0.4.1
 
 A free portrait camera with 70 mannequin guides, offline pose matching and hands-free capture. Built with Kotlin, Compose, CameraX and MediaPipe. This is a debug prototype.
 
 ## Try it
 
-Install the debug APK on Android 8 or newer. Open the file and allow installation from the download app if prompted. Alternatively use `adb install -r app-debug.apk` with a connected phone.
+Download [Pose Guide.apk](https://raw.githubusercontent.com/ran-abueg/poseguide-android/downloads/Pose%20Guide.apk) for Android 8 or newer. This is a debug build. Open the file and allow installation from the download app if prompted. Alternatively use `adb install -r "Pose Guide.apk"` with a connected phone.
+
+The app uses portrait orientation on phones and tablets. The library expands from two columns to three at 600 dp and four at 800 dp. The app uses the available lens on single-camera devices and disables lens switching.
 
 1. Pick any pose. The Female and Male filters are just collections. Allow camera access and, on Android 8–9, storage access to save photos.
 2. Prop up the phone vertically. Tap the circular arrows to change lenses, tap the preview to focus and use the zoom presets to change magnification.
@@ -38,7 +40,7 @@ The first build needs an internet connection. Output is in app/build/outputs/apk
 
 CameraX uses the preview viewport for image analysis and photo capture. Framing.kt maps the adjustable guide and tracked points between the current crop and reference space. Pose.kt defines guide geometry and compares limb direction and joint displacement in preview coordinates. Tracker.kt analyzes cropped, upright frames on a worker thread and maps mirrored landmarks. Guide.kt draws the silhouettes separately from the camera output.
 
-The bundled [Pose Landmarker Lite model](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) comes from [Google MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker). The 70 generated mannequin illustrations use manually annotated joints. The generated garden scene is used only by the screenshot test.
+The bundled [Pose Landmarker Lite model](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) comes from [Google MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker). The 70 generated mannequin illustrations use manually annotated joints. The build removes translucent matte pixels before packaging each guide, preserving the original landmarks. The generated garden scene is used only by the screenshot test.
 
 ## Device checks before release
 
@@ -46,7 +48,11 @@ Check framing against saved photos at all five ratios on both lenses. Verify har
 
 ## Screenshots
 
-Android UI test renders. The camera examples use a simulated camera background.
+Android UI test renders. The camera examples use a simulated camera background. The tablet examples use an 800 × 1280 dp display.
+
+<img src="docs/Tablet.png" width="340" alt="Tablet pose library"> <img src="docs/TabletCamera.png" width="340" alt="Side Push on a simulated tablet">
+
+[Check the eight cleaned guides on black and white backgrounds](docs/CleanGuides.png)
 
 <img src="docs/Library.png" width="300" alt="Pose library"> <img src="docs/RailLean.png" width="300" alt="Rail Lean with a simulated background">
 

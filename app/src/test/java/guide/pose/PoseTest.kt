@@ -43,6 +43,13 @@ class PoseTest {
         assertTrue(filterPoses(null,null,"",emptySet()).isEmpty())
         assertTrue(filterPoses(null,null,"CAMERA",null).isNotEmpty())
     }
+    @Test fun collectionSearch() {
+        for (word in listOf("man","MEN","male","guy","woman","women","Female")) {
+            val type=if(word.lowercase() in listOf("woman","women","female")) CollectionType.Female else CollectionType.Male
+            assertEquals(poses.filter { it.collection==type },filterPoses(null,null,word,null))
+        }
+        assertEquals(filterPoses(CollectionType.Male,null,"chair",null),filterPoses(null,null,"men chair",null))
+    }
     @Test fun flashByLens() {
         assertEquals(listOf(Flash.Off),flashModes(false,false))
         assertEquals(listOf(Flash.Off,Flash.Screen),flashModes(true,false))

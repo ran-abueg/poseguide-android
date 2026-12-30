@@ -8,9 +8,13 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.*
 import org.robolectric.Shadows.shadowOf
@@ -21,19 +25,35 @@ import java.time.Duration
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk=[34], qualifiers="w412dp-h892dp-xxhdpi")
 class ScreenTest {
+    private val captures=mutableSetOf<Long>()
+
+    private fun MainActivity.capture(name:String) {
+        val root = window.decorView
+        val loop=shadowOf(android.os.Looper.getMainLooper())
+        loop.idleFor(Duration.ofMillis(600))
+        val bitmap=Bitmap.createBitmap(root.width,root.height,Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        val file=File("build/$name.png")
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+        val checksum=java.util.zip.CRC32().apply { update(file.readBytes()) }.value
+        check(captures.add(checksum)) { "Stale screenshot for $name" }
+    }
+
+    // Keep Compose on a single simulated main looper across all captures.
     @Test fun screenshots() {
+        render(false)
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp-xhdpi")
+        transparentGuides()
+        RuntimeEnvironment.setQualifiers("sw800dp-w800dp-h1280dp-xhdpi")
+        render(true)
+    }
+
+    private fun render(tablet:Boolean) {
         val host = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = host.get()
         val library=LibraryState(activity)
-        fun capture(name:String) {
-            val root = activity.window.decorView
-            val loop=shadowOf(android.os.Looper.getMainLooper())
-            loop.idleFor(Duration.ofMillis(600))
-            val bitmap=Bitmap.createBitmap(root.width,root.height,Bitmap.Config.ARGB_8888)
-            root.draw(Canvas(bitmap))
-            File("build/$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
-        }
-        capture("Library")
+        activity.capture(if(tablet) "Tablet" else "Library")
+        if(tablet) check(activity.resources.configuration.screenWidthDp==800)
         fun filtered(type:CollectionType,style:Style) {
             activity.setContent {
                 MaterialTheme {
@@ -44,51 +64,94 @@ class ScreenTest {
                     }
                 }
             }
-            capture(style.name)
+            activity.capture(style.name)
         }
-        filtered(CollectionType.Male,Style.Sitting)
-        filtered(CollectionType.Female,Style.Leaning)
+        if(!tablet) {
+            filtered(CollectionType.Male,Style.Sitting)
+            filtered(CollectionType.Female,Style.Leaning)
+        }
         val framing=Framing(activity)
+        framing.select(PhotoRatio.Portrait)
+        framing.select(GridLines.Off)
         val sample = javaClass.getResourceAsStream("/garden.png")!!.use {
             android.graphics.BitmapFactory.decodeStream(it).asImageBitmap()
         }
+        val name=if(tablet) "Side Push" else "Rail Lean"
         activity.setContent {
             MaterialTheme(colorScheme=darkColorScheme(primary=yellow,background=night,onBackground=paper)) {
                 Surface(Modifier.fillMaxSize(),color=night,contentColor=paper) {
                     Box(Modifier.safeDrawingPadding()) {
-                        CameraScreen(activity,poses.single { it.name=="Rail Lean" },sample,poses.map { it.name },{},library,framing) {}
+                        CameraScreen(activity,poses.single { it.name==name },sample,poses.map { it.name },{},library,framing) {}
                     }
                 }
             }
         }
-        capture("RailLean")
+        if(tablet) {
+            activity.capture("TabletCamera")
+            host.pause().stop().destroy()
+            return
+        }
+        activity.capture("RailLean")
         framing.select(GridLines.Thirds)
         framing.open=true
-        capture("Framing")
+        activity.capture("Framing")
         framing.open=false
         framing.select(PhotoRatio.Square)
         framing.select(GridLines.Golden)
         framing.placement=Placement(.37f,.60f,.76f)
         framing.toggleTip()
-        capture("Square")
+        activity.capture("Square")
         val restored=Framing(activity)
         check(!restored.showTip && restored.grid==GridLines.Golden && restored.ratio==PhotoRatio.Square)
         framing.placement=Placement()
         framing.select(GridLines.Thirds)
         framing.select(PhotoRatio.Tall)
-        capture("Tall")
+        activity.capture("Tall")
         framing.select(PhotoRatio.Full)
-        capture("Full")
+        activity.capture("Full")
         framing.toggleTip()
         framing.select(PhotoRatio.Wide)
-        capture("Wide")
+        activity.capture("Wide")
+        host.pause().stop().destroy()
+    }
+
+    private fun transparentGuides() {
+        val host=Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity=host.get()
         for(p in poses.sortedBy { it.sheet }) {
             val frame=Artwork.decode(activity.resources,p).asAndroidBitmap()
+            check(frame.width==p.width && frame.height==p.height)
+            fun clear(x:Int,y:Int)=frame.getPixel(x,y) ushr 24 == 0
+            check((0 until frame.width).all { clear(it,0) && clear(it,frame.height-1) } &&
+                (0 until frame.height).all { clear(0,it) && clear(frame.width-1,it) }) {
+                "Visible crop edge on ${p.name}"
+            }
             val opaque=(0 until frame.width step 10).sumOf { x ->
                 (0 until frame.height step 10).count { y -> frame.getPixel(x,y) ushr 24 > 180 }
             }
             check(opaque > frame.width*frame.height/1600) { "Missing artwork for ${p.name}" }
         }
+        fun sheet(name:String, guides:List<Pose>,columns:Int,colors:List<Color>) {
+            activity.setContent {
+                Column(Modifier.fillMaxSize()) {
+                    colors.forEach { color ->
+                        guides.chunked(columns).forEach { row ->
+                            Row(Modifier.fillMaxWidth().weight(1f).background(color)) {
+                                row.forEach { pose ->
+                                    Guide(pose,Modifier.weight(1f).fillMaxHeight().padding(4.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            activity.capture(name)
+        }
+        sheet("Dark",poses,7,listOf(Color.Black))
+        sheet("Light",poses,7,listOf(Color.White))
+        val affected=poses.filter { it.sheet==Sheet.Mlean }.sortedWith(compareBy({ it.top / 540 },{ it.left }))
+        check(affected.size==8)
+        sheet("CleanGuides",affected,4,listOf(Color.Black,Color.White))
         host.pause().stop().destroy()
     }
 }

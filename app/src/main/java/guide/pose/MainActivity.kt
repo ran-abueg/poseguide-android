@@ -130,6 +130,7 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
     } }
     var feedback by remember(camera) { mutableStateOf(Feedback(null,"Line up with the guide")) }
     var ready by remember(camera) { mutableStateOf(sample!=null) }
+    var canFlip by remember(camera) { mutableStateOf(sample!=null) }
     var hardware by remember(camera) { mutableStateOf(false) }
     var flash by remember(front) { mutableStateOf(Flash.Off) }
     val modes=flashModes(front,hardware)
@@ -178,7 +179,16 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
         init.addListener({
             if(active) try {
                 init.get()
-                camera.cameraSelector=if(front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                val selfie=CameraSelector.DEFAULT_FRONT_CAMERA
+                val rear=CameraSelector.DEFAULT_BACK_CAMERA
+                val requested=if(front) selfie else rear
+                canFlip=camera.hasCamera(if(front) rear else selfie)
+                if(!camera.hasCamera(requested)) {
+                    // Recreate the controller and tracker together to keep mirroring correct.
+                    if(canFlip) front=!front else failed=true
+                    return@addListener
+                }
+                camera.cameraSelector=requested
                 camera.setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS)
                 camera.setImageAnalysisAnalyzer(worker,tracker)
                 camera.bindToLifecycle(activity)
@@ -270,7 +280,7 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
         }
         val wide=framing.ratio==PhotoRatio.Wide
         val outside=wide || framing.ratio==PhotoRatio.Square
-        val instruction=if(failed)"Camera unavailable · try switching lenses" else pose.tip
+        val instruction=if(!failed) pose.tip else if(canFlip) "Camera unavailable · try switching lenses" else "Camera unavailable"
         @Composable fun zoomView(modifier:Modifier) {
             ZoomStrip(minZoom,maxZoom,zoom,ready && !busy && !touching,modifier) {
                 if(sample==null) camera.setZoomRatio(it) else zoom=it
@@ -336,8 +346,8 @@ fun CameraScreen(activity:MainActivity, pose:Pose, sample:ImageBitmap?=null,
                 .background(when { count>0->yellow; ready && !saving->Color.White;else->Color.Gray })
                 .clickable(enabled=ready && !saving) { automatic=false; count=if(count>0) -1 else timer }
                 .semantics { contentDescription=if(count>0)"Cancel timer" else "Take photo" })
-            IconButton({front=!front},Modifier.align(Alignment.CenterEnd).background(Color(0xff28282c),CircleShape),enabled=!busy) {
-                GlyphIcon(Glyph.Flip,"Switch camera",Color.White)
+            IconButton({front=!front},Modifier.align(Alignment.CenterEnd).background(Color(0xff28282c),CircleShape),enabled=canFlip && !busy) {
+                GlyphIcon(Glyph.Flip,"Switch camera",if(canFlip) Color.White else Color.Gray)
             }
         }
     }

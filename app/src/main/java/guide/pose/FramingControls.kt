@@ -53,12 +53,22 @@ fun GuideGestures(framing:Framing, touching:(Boolean)->Unit, focus:(Offset)->Uni
         .pointerInput(Unit) {
             try {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed=false)
+                    val down=awaitFirstDown(requireUnconsumed=false)
+                    var transforming=false
                     onTouch(true)
                     do {
                         val event=awaitPointerEvent()
                         val anchor=event.calculateCentroid(useCurrent=false)
-                        val pan=event.calculatePan()
+                        var pan=event.calculatePan()
+                        // A focus tap often moves a few pixels. Wait for a real drag
+                        // and include that initial distance once it crosses touch slop.
+                        if(!transforming) {
+                            if(event.changes.size==1) {
+                                pan=event.changes.first().position-down.position
+                                if(pan.getDistance() <= viewConfiguration.touchSlop) continue
+                            }
+                            transforming=true
+                        }
                         val scale=event.calculateZoom()
                         if(anchor.isSpecified && (pan!=Offset.Zero || scale!=1f)) {
                             fun fraction(p:Offset)=Point(p.x/size.width,p.y/size.height)

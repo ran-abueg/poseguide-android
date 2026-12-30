@@ -256,6 +256,12 @@ fun filterPoses(collection:CollectionType?, style:Style?, query:String, saved:Se
         (collection==null || pose.collection==collection) &&
         (style==null || pose.style==style) &&
         (saved==null || pose.name in saved) &&
-        terms.all { term -> pose.keywords.contains(term) }
+        terms.all { term ->
+            when(term) {
+                "man","men","male","guy" -> pose.collection==CollectionType.Male
+                "woman","women","female" -> pose.collection==CollectionType.Female
+                else -> pose.keywords.contains(term)
+            }
+        }
     }
 }

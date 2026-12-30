@@ -26,12 +26,6 @@ internal object Artwork {
     }
 }
 
-// Keep highlights opaque while excluding faint translucent matte pixels.
-private val matte=ColorFilter.colorMatrix(ColorMatrix().apply {
-    this[3,3]=2.7f
-    this[3,4]=-385f
-})
-
 @Composable
 fun Guide(pose:Pose,modifier:Modifier,frame:GuideFrame?=null,mirror:Boolean=false) {
     val res=LocalContext.current.resources
@@ -43,7 +37,7 @@ fun Guide(pose:Pose,modifier:Modifier,frame:GuideFrame?=null,mirror:Boolean=fals
         val pivot=androidx.compose.ui.geometry.Offset(size.width*(frame?.placement?.x ?: .5f),size.height*(frame?.placement?.y ?: .5f))
         scale(if(mirror) -1f else 1f,1f,pivot) {
             drawImage(image,dstOffset=IntOffset((pivot.x-width/2f).toInt(),(pivot.y-height/2f).toInt()),
-                dstSize=IntSize(width,height),colorFilter=matte,filterQuality=FilterQuality.Medium)
+                dstSize=IntSize(width,height),filterQuality=FilterQuality.Medium)
         }
     }
 }

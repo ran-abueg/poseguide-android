@@ -163,7 +163,8 @@ fun Library(library:LibraryState, initialCollection:CollectionType?=null, initia
             }
         }
         key(collection,style,query,savedOnly) {
-            LazyVerticalGrid(GridCells.Fixed(2),contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=18.dp),
+            val columns=(LocalConfiguration.current.screenWidthDp / 200).coerceAtLeast(2)
+            LazyVerticalGrid(GridCells.Fixed(columns),contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=18.dp),
                 horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                 itemsIndexed(results,key={_,p->p.name}) { i,p ->
                     PoseCard(p,i,p.name in library.favorites,{library.toggle(p.name)}) {
