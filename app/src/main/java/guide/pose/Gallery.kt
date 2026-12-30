@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 // CameraX stores JPEGs in MediaStore. Older devices have no RELATIVE_PATH.
 // Keep only our timestamped captures and never request general photo access.
 private val captureName=Regex("""PoseGuide_[0-9]{13}\.jpg""")
-internal fun readCaptures(resolver:ContentResolver):List<Uri> {
+internal fun readCaptures(resolver:ContentResolver):List<GalleryPhoto> {
     val collection=Media.EXTERNAL_CONTENT_URI
     val filter=if(Build.VERSION.SDK_INT>=29)
         "${Media.RELATIVE_PATH} = ? AND ${Media.IS_PENDING} = 0" to arrayOf("Pictures/PoseGuide/")
@@ -40,8 +40,11 @@ internal fun readCaptures(resolver:ContentResolver):List<Uri> {
         resolver.query(collection,arrayOf(Media._ID,Media.DISPLAY_NAME),filter.first,filter.second,
             "${Media.DATE_ADDED} DESC, ${Media._ID} DESC")?.use { cursor ->
             while(cursor.moveToNext()) {
-                if(captureName.matches(cursor.getString(1).orEmpty()))
-                    add(ContentUris.withAppendedId(collection,cursor.getLong(0)))
+                val name=cursor.getString(1).orEmpty()
+                if(captureName.matches(name)) {
+                    val timestamp=name.substringAfter('_').substringBefore('.').toLong()
+                    add(GalleryPhoto(ContentUris.withAppendedId(collection,cursor.getLong(0)),timestamp))
+                }
             }
         } ?: error("Gallery unavailable")
     }
@@ -88,54 +91,40 @@ internal fun PhotoDock(latest:Uri?,incoming:Uri?,aspect:Float,landscape:Boolean,
 }
 
 @Composable
-internal fun PhotoGallery(photos:List<Uri>?,failed:Boolean,close:()->Unit) {
-    val pager=rememberPagerState { photos?.size ?: 0 }
+internal fun PhotoViewer(photos:List<Uri>,initial:Int,close:()->Unit) {
+    val pager=rememberPagerState(initialPage=initial) { photos.size }
     val scope=rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(night),horizontalAlignment=Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),
             verticalAlignment=Alignment.CenterVertically) {
-            RoundButton(close) { Icon(Icons.Default.Close,"Return to camera",tint=Color.White) }
+            RoundButton(close) { Icon(Icons.Default.Close,"Back to photos",tint=Color.White) }
             Text("PoseGuide photos",Modifier.weight(1f).padding(start=8.dp),color=Color.White,
                 fontWeight=FontWeight.SemiBold,fontSize=18.sp)
-            if(!photos.isNullOrEmpty()) Text("${pager.currentPage+1} / ${photos.size}",
+            Text("${pager.currentPage+1} / ${photos.size}",
                 Modifier.padding(end=8.dp),color=yellow,fontSize=14.sp)
         }
-        if(photos.isNullOrEmpty()) {
-            Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
-                when {
-                    failed -> Text("Couldn't load photos. Reopen to retry.",color=Color.White)
-                    photos==null -> CircularProgressIndicator(color=yellow)
-                    else -> Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                        GlyphIcon(Glyph.Frame,null,yellow)
-                        Text("No photos yet",Modifier.padding(12.dp),color=Color.White,fontSize=20.sp)
-                        TextButton(close) { Text("Take a photo",color=yellow) }
-                    }
-                }
+        HorizontalPager(pager,Modifier.weight(1f),pageSpacing=12.dp,key={photos[it].toString()}) { i ->
+            var unavailable by remember(photos[i]) { mutableStateOf(false) }
+            Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+                if(unavailable) Text("Photo unavailable",color=Color.White)
+                else AsyncImage(photos[i],"Photo ${i+1}",Modifier.fillMaxSize(),
+                    contentScale=ContentScale.Fit,onError={ unavailable=true })
             }
-        } else {
-            HorizontalPager(pager,Modifier.weight(1f),pageSpacing=12.dp,key={photos[it].toString()}) { i ->
-                var unavailable by remember(photos[i]) { mutableStateOf(false) }
-                Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-                    if(unavailable) Text("Photo unavailable",color=Color.White)
-                    else AsyncImage(photos[i],"Photo ${i+1}",Modifier.fillMaxSize(),
-                        contentScale=ContentScale.Fit,onError={ unavailable=true })
-                }
-            }
-            val strip=rememberLazyListState()
-            LaunchedEffect(pager.settledPage) {
-                strip.animateScrollToItem(pager.settledPage)
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                LazyRow(Modifier.fillMaxWidth(),state=strip,horizontalArrangement=Arrangement.spacedBy(6.dp),
-                    contentPadding=PaddingValues(horizontal=maxOf(0.dp,(maxWidth-48.dp)/2),vertical=10.dp)) {
-                    itemsIndexed(photos,key={ _,uri -> uri.toString() }) { i,uri ->
-                        val active=pager.currentPage==i
-                        val shape=RoundedCornerShape(10.dp)
-                        AsyncImage(uri,"Show photo ${i+1}",Modifier.size(48.dp).bounce(shape=shape) {
-                            scope.launch { pager.animateScrollToPage(i) }
-                        }.semantics { selected=active }.border(2.dp,if(active) yellow else Color.Transparent,shape)
-                            .alpha(if(active) 1f else .66f),contentScale=ContentScale.Crop)
-                    }
+        }
+        val strip=rememberLazyListState(initialFirstVisibleItemIndex=initial)
+        LaunchedEffect(pager.settledPage) {
+            strip.animateScrollToItem(pager.settledPage)
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            LazyRow(Modifier.fillMaxWidth(),state=strip,horizontalArrangement=Arrangement.spacedBy(6.dp),
+                contentPadding=PaddingValues(horizontal=maxOf(0.dp,(maxWidth-48.dp)/2),vertical=10.dp)) {
+                itemsIndexed(photos,key={ _,uri -> uri.toString() }) { i,uri ->
+                    val active=pager.currentPage==i
+                    val shape=RoundedCornerShape(10.dp)
+                    AsyncImage(uri,"Show photo ${i+1}",Modifier.size(48.dp).bounce(shape=shape) {
+                        scope.launch { pager.animateScrollToPage(i) }
+                    }.semantics { selected=active }.border(2.dp,if(active) yellow else Color.Transparent,shape)
+                        .alpha(if(active) 1f else .66f),contentScale=ContentScale.Crop)
                 }
             }
         }

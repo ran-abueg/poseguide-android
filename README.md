@@ -1,22 +1,26 @@
-# Pose Guide 0.8.0
+# Pose Guide 0.9.0
 
 A free Android camera with 106 mannequin guides, offline pose matching and hands-free capture. Built with Kotlin, Compose, CameraX and MediaPipe. This is a debug prototype.
 
 ## Try it
 
-[Download PoseGuide 0.8.0 Preview for Android 8+](https://raw.githubusercontent.com/ran-abueg/poseguide-android/53fa7f0f0e131de7fe8090694e5bc5492b935c2b/PoseGuide-0.8.0-Preview.apk). This debug build installs alongside PoseGuide. Open **PoseGuide Preview** to test the new camera and gallery.
+[Download Pose Guide.apk for Android 8+](https://raw.githubusercontent.com/ran-abueg/poseguide-android/downloads/Pose%20Guide.apk)
 
-Use `./gradlew -PposePreview assembleDebug` to build a separate **PoseGuide Preview** alongside an existing build signed with another key. The preview keeps separate app preferences. Standard builds retain the original package name.
-
-For the previously published build, download [Pose Guide.apk](https://raw.githubusercontent.com/ran-abueg/poseguide-android/downloads/Pose%20Guide.apk) for Android 8 or newer. This is a debug build. Open the file and allow installation from the download app if prompted. Alternatively use `adb install -r "Pose Guide.apk"` with a connected phone.
+Open the download to install **PoseGuide Preview**. Version 0.9.0 updates the 0.8.0 Preview in place. It can coexist with the earlier 0.7.0 PoseGuide app, which uses a different signing key.
 
 The camera follows the device orientation on phones and tablets. The library expands from two columns to three at 600 dp and four at 800 dp. The app uses the available lens on single-camera devices and disables lens switching.
 
 1. Tap a collection or slide along the collection bar and release. Pick any pose. The Female and Male filters are just collections. Allow camera access and, on Android 8–9, storage access to save photos.
 2. Prop up the phone upright or on its side. Tap the circular arrows to change lenses, tap the preview to focus and use the zoom presets to change magnification.
 3. For full-body poses, keep shoulders, wrists and ankles visible. For close-ups, frame your face and shoulders and include the hand if shown. Directions refer to the sides of the screen. Tap the sliders at the end of the camera toolbar to adjust guide opacity, lock the guide or favorite a pose.
-4. Tap the shutter to save a clean photo to the gallery. The saved image shrinks into the lower-left thumbnail. Tap it to review PoseGuide photos, swipe between shots or tap a thumbnail. Close the viewer to resume the camera. Tap the timer to cycle through off, 3, 5 and 10 seconds. Tap the shutter during countdown to cancel.
+4. Tap the shutter to save a clean photo to the gallery. The saved image shrinks into the lower-left thumbnail. Tap it to open the photo grid. Tap a photo for full-screen review, then swipe between shots. Back returns to the grid and then to the camera. Tap the timer to cycle through off, 3, 5 and 10 seconds. Tap the shutter during countdown to cancel.
 5. For one hands-free photo, tap the target icon next to the sliders to turn on Auto. Hold a match of at least 90% for 1.5 seconds to start a three-second countdown. Losing alignment cancels that countdown. Turn Auto off to disarm it.
+
+## Organize photos
+
+- **Photos** starts with four columns grouped by capture day. Pinch inward to fit more photos or spread two fingers to make them larger. The grid supports two columns up to a width-dependent maximum of 12. The sliders button also changes thumbnail size, resets to four columns or reverses the sort order.
+- **Long-press** a thumbnail, then tap more photos or choose **Select all**. Share the selection through Android, add it to a new or existing album, or delete it. Confirming **Delete** permanently removes the original device files, including from all PoseGuide albums.
+- **Albums** are saved locally in PoseGuide. Adding photos creates references without copying files. Removing app data clears these album lists. Search matches album names and dates, including Today and Yesterday.
 
 ## Frame a shot
 
@@ -49,6 +53,8 @@ Use JDK 17, Android SDK 35 and build tools 35.0.0. Open the root in Android Stud
 
     ./gradlew testDebugUnitTest assembleDebug
 
+Use `./gradlew -PposePreview testDebugUnitTest assembleDebug` to build the Preview package. Android requires the same signing key to install over an existing copy. Standard builds retain the original package ID.
+
 The first build needs an internet connection. Output is in app/build/outputs/apk/debug/app-debug.apk. Keep signing keys and local.properties out of Git.
 
 CameraX uses the preview viewport for image analysis and photo capture. Framing.kt maps the adjustable guide and tracked points between the current crop and reference space. Pose.kt defines guide geometry and compares limb direction and joint displacement in preview coordinates. Tracker.kt analyzes cropped, upright frames on a worker thread and maps mirrored landmarks. Guide.kt draws the silhouettes separately from the camera output.
@@ -61,7 +67,9 @@ Check framing against saved photos at all four ratios in both orientations on bo
 
 ## Screenshots
 
-These Android UI tests use a simulated camera background, level readings and a local sample photo.
+These Android UI tests use a simulated camera background and level readings. The gallery examples use local test images made from the guide illustrations.
+
+<img src="docs/0.9/GalleryGrid.jpg" width="230" alt="Four-column photo timeline"> <img src="docs/0.9/GallerySelection.jpg" width="230" alt="Share, add to album or delete selected photos"> <img src="docs/0.9/GalleryDetail.jpg" width="230" alt="Single photo viewer">
 
 <img src="docs/0.8/Library.jpg" width="230" alt="Pose library"> <img src="docs/0.8/StreetTote.jpg" width="230" alt="Camera with next and previous guides"> <img src="docs/0.8/Review.jpg" width="230" alt="In-app photo review">
 

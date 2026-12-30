@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import android.net.Uri
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import androidx.compose.runtime.mutableStateOf
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -44,8 +46,8 @@ class ScreenTest {
 
     // Keep Compose on a single simulated main looper across all captures.
     @Test fun screenshots() {
-        render(false)
         reviewLocalCapture()
+        render(false)
         RuntimeEnvironment.setQualifiers("w892dp-h412dp-land-xxhdpi")
         landscape()
         RuntimeEnvironment.setQualifiers("w600dp-h800dp-xhdpi")
@@ -250,7 +252,7 @@ class ScreenTest {
             val photo=Uri.fromFile(source)
             val reviewing=mutableStateOf(false)
             activity.setContent {
-                if(reviewing.value) PhotoGallery(listOf(photo),false) { reviewing.value=false }
+                if(reviewing.value) PhotoViewer(listOf(photo),0) { reviewing.value=false }
                 else PhotoDock(null,photo,.75f,false,false,{}, { reviewing.value=true })
             }
             val loop=shadowOf(Looper.getMainLooper())
@@ -267,8 +269,90 @@ class ScreenTest {
             }
             check(reviewing.value && hasImage())
             File("build/Review.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+            galleryGrid(activity)
         } finally {
             host.pause().stop().destroy()
         }
+    }
+
+    // Generate small local fixtures with actual guide illustrations. The grid
+    // and viewer still decode each file through the production Coil path.
+    private fun galleryGrid(activity:MainActivity) {
+        val now=System.currentTimeMillis()
+        val palette=intArrayOf(0xffdfd3fb.toInt(),0xfff3d2c1.toInt(),0xffcbe4ee.toInt(),
+            0xffcce5cf.toInt(),0xffeae1cd.toInt(),0xffc5cee7.toInt(),0xfff0cdda.toInt())
+        val photos=List(32) { index ->
+            val guide=Artwork.decode(activity.resources,poses[index]).asAndroidBitmap()
+            val sample=Bitmap.createBitmap(300,300,Bitmap.Config.ARGB_8888)
+            val canvas=Canvas(sample)
+            canvas.drawColor(palette[index%palette.size])
+            val scale=275f/maxOf(guide.width,guide.height)
+            canvas.translate(150f-guide.width*scale/2,150f-guide.height*scale/2)
+            canvas.scale(scale,scale)
+            canvas.drawBitmap(guide,0f,0f,android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            val file=File(activity.cacheDir,"grid$index.jpg")
+            file.outputStream().use { sample.compress(Bitmap.CompressFormat.JPEG,90,it) }
+            GalleryPhoto(Uri.fromFile(file),now-if(index<12) 0L else 86400000L)
+        }
+        var closed=false
+        activity.setContent {
+            MaterialTheme(colorScheme=darkColorScheme(primary=yellow)) {
+                PhotoGallery(photos,false) { closed=true }
+            }
+        }
+        val root=activity.window.decorView
+        val loop=shadowOf(Looper.getMainLooper())
+        fun waitForThumbnails() {
+            repeat(40) {
+                loop.idleFor(Duration.ofMillis(32))
+                Thread.sleep(20)
+            }
+        }
+        waitForThumbnails()
+        activity.capture("GalleryGrid")
+        fun press(x:Float,hold:Long) {
+            val start=SystemClock.uptimeMillis()
+            for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
+                val props=MotionEvent.PointerProperties().apply { id=0;toolType=MotionEvent.TOOL_TYPE_FINGER }
+                val pos=MotionEvent.PointerCoords().apply {
+                    this.x=x*root.width; y=root.height*.24f; pressure=1f; size=1f
+                }
+                val e=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,1,arrayOf(props),arrayOf(pos),
+                    0,0,1f,1f,0,0,android.view.InputDevice.SOURCE_TOUCHSCREEN,0)
+                root.dispatchTouchEvent(e)
+                e.recycle()
+                // Compose pointer timeouts run on the coroutine clock, separately
+                // from Robolectric's simulated looper. Let both advance during a hold.
+                if(action==MotionEvent.ACTION_DOWN && hold>500L) {
+                    repeat((hold/25).toInt()) {
+                        loop.idleFor(Duration.ofMillis(25))
+                        Thread.sleep(25)
+                    }
+                } else loop.idleFor(Duration.ofMillis(if(action==MotionEvent.ACTION_DOWN) hold else 120L))
+            }
+        }
+        press(.125f,850)
+        press(.625f,60)
+        activity.capture("GallerySelection")
+        val selection=android.graphics.BitmapFactory.decodeFile("build/GallerySelection.png")
+        // Selection blue borders the first and third thumbnails, leaving the second unchanged.
+        fun marked(x:Int):Boolean {
+            val pixel=selection.getPixel(x,(root.height*.24f).toInt())
+            return android.graphics.Color.red(pixel)<20 && android.graphics.Color.blue(pixel)>155
+        }
+        check(marked(2) && marked(root.width/2+5) && !marked(root.width/4+5)) {
+            "Expected photos 1 and 3 to be selected"
+        }
+        activity.onBackPressedDispatcher.onBackPressed()
+        loop.idleFor(Duration.ofMillis(300))
+        check(!closed) { "Back should clear selection first" }
+        press(.375f,60)
+        waitForThumbnails()
+        activity.capture("GalleryDetail")
+        activity.onBackPressedDispatcher.onBackPressed()
+        loop.idleFor(Duration.ofMillis(300))
+        check(!closed) { "Back should return to the grid" }
+        activity.onBackPressedDispatcher.onBackPressed()
+        check(closed)
     }
 }

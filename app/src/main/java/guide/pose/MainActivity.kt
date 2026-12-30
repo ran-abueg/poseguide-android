@@ -126,7 +126,7 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
     var touching by remember { mutableStateOf(false) }
     var reviewing by rememberSaveable { mutableStateOf(false) }
     var incoming by remember { mutableStateOf<Uri?>(null) }
-    var photos by remember { mutableStateOf<List<Uri>?>(null) }
+    var photos by remember { mutableStateOf<List<GalleryPhoto>?>(null) }
     var galleryFailed by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     DisposableEffect(activity) {
@@ -272,7 +272,12 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
         }
     }
     if(reviewing) {
-        OrientedControls(rotation) { PhotoGallery(photos,galleryFailed) { reviewing=false } }
+        OrientedControls(rotation) {
+            PhotoGallery(photos,galleryFailed,removed={ deleted ->
+                photos=photos?.filterNot { it.uri in deleted }
+                refresh++
+            }) { reviewing=false }
+        }
         return
     }
     fun freshMatch() = !paused && android.os.SystemClock.elapsedRealtime()-lastMatch < 800L && lastMatch>0
@@ -475,10 +480,12 @@ private fun CameraView(activity:MainActivity,pose:Pose,sample:ImageBitmap?,seque
                         captureControls(Modifier.widthIn(max=460.dp).fillMaxWidth().padding(horizontal=2.dp,vertical=7.dp))
                     }
                 }
-                PhotoDock(photos?.firstOrNull(),incoming,if(rotation%180==0) aspect else 1f/aspect,wide,!busy,
+                PhotoDock(photos?.firstOrNull()?.uri,incoming,if(rotation%180==0) aspect else 1f/aspect,wide,!busy,
                     open={ automatic=false; reviewing=true },
                     finished={
-                        incoming?.let { photos=listOf(it)+photos.orEmpty().minus(it) }
+                        incoming?.let { uri ->
+                            photos=listOf(GalleryPhoto(uri,System.currentTimeMillis()))+photos.orEmpty().filterNot { it.uri==uri }
+                        }
                         incoming=null
                     })
             }

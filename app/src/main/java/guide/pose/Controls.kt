@@ -37,6 +37,7 @@ fun flashModes(front:Boolean,hardware:Boolean)=when {
 }
 
 enum class Glyph(val path:String) {
+    Album("M6 3 H18 Q21 3 21 6 V18 Q21 21 18 21 H6 Q3 21 3 18 V6 Q3 3 6 3 Z M12 6 V12 M9 9 H15 M3 17 L8 13 L13 18 L17 14 L21 18"),
     Photos("M6 3 H18 Q21 3 21 6 V18 Q21 21 18 21 H6 Q3 21 3 18 V6 Q3 3 6 3 Z M3 16 L8 11 L13 16 L16 13 L21 18 M16 7 A1.3 1.3 0 1 1 15.99 7"),
     Adjust("M3 6 H7 M11 6 H21 M3 12 H13 M17 12 H21 M3 18 H7 M11 18 H21 M9 4 A2 2 0 1 0 9.01 4 M15 10 A2 2 0 1 0 15.01 10 M9 16 A2 2 0 1 0 9.01 16"),
     Lock("M7 10 V7 A5 5 0 0 1 17 7 V10 M5 10 H19 V21 H5 Z M12 14 V17"),

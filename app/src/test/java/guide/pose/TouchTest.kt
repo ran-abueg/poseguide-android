@@ -179,6 +179,24 @@ class TouchTest {
             send(MotionEvent.ACTION_UP,x,y=.026f)
             assertEquals(visible,state.showTip)
         }
+        var columns=4
+        activity.setContent {
+            Box(Modifier.fillMaxSize().gridPinch(8) { columns=(columns+it).coerceIn(2,8) })
+        }
+        settle()
+        fun pinch(from:Float,to:Float) {
+            send(MotionEvent.ACTION_DOWN,from)
+            send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),from,1f-from)
+            send(MotionEvent.ACTION_MOVE,to,1f-to)
+            send(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),to,1f-to)
+            send(MotionEvent.ACTION_UP,to)
+        }
+        pinch(.2f,.3f)
+        assertEquals(5,columns)
+        repeat(5) { pinch(.2f,.3f) }
+        assertEquals(8,columns)
+        pinch(.3f,.2f)
+        assertEquals(7,columns)
         host.pause().stop().destroy()
     }
 }
