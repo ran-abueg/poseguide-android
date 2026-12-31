@@ -88,7 +88,7 @@ class CaptureTest {
             assertEquals(gray,original.getPixel(60,80))
             copy.getPixel(60,80)
         }
-        assertEquals(3,result.distinct().size)
+        assertEquals(Look.entries.size,result.distinct().size)
         assertTrue(Color.red(result[0])>Color.blue(result[0]))
         assertTrue(Color.green(result[2])>106)
     }

@@ -1,6 +1,6 @@
 <img src="docs/0.10/Launcher.png" width="78" alt="PoseGuide icon">
 
-# PoseGuide 1.0.0
+# PoseGuide 1.1.0
 
 A free Android camera with 112 mannequin guides, offline pose matching and hands-free capture. Built with Kotlin, Compose, CameraX and MediaPipe. The GitHub download is a debug build for testing.
 
@@ -8,7 +8,7 @@ A free Android camera with 112 mannequin guides, offline pose matching and hands
 
 [Download Pose Guide.apk for Android 8+](https://raw.githubusercontent.com/ran-abueg/poseguide-android/downloads/Pose%20Guide.apk)
 
-Open the download to install **PoseGuide 1.0.0** (build 14). If you have PoseGuide Preview 0.8.0 through 0.11.0, choose **Update** to keep your albums and settings. The app name changes to **PoseGuide**. Version 0.7.0 uses a different signing key and remains a separate installation.
+Open the download to install **PoseGuide 1.1.0** (build 15). If you have PoseGuide 1.0.0 or PoseGuide Preview 0.8.0 through 0.11.0, choose **Update** to keep your albums and settings. Version 0.7.0 uses a different signing key and remains a separate installation.
 
 Use the half-filled circle in the Library toolbar to choose **System**, **Light** or **Dark**. The app remembers your choice. The viewfinder keeps white controls and yellow highlights for contrast. Tap the photo icon next to the heart to open your gallery directly from the library.
 
@@ -28,9 +28,18 @@ The camera follows device orientation by default. To hold the current orientatio
 
 ## Studio
 
-Open a photo, tap **Studio** and choose **Golden Hour**, **Film** or **Soft Flash**. Adjust the intensity. Hold the preview to see the original, then release to see the edit.
+Open a photo in the gallery or an album and tap **Studio**. The editor starts in Crop. Hold the split-image icon beside **Save copy** to compare with the original. Release to return to the edit. Use the curved arrows to undo or redo a change. The three-dot menu can reset the whole edit or toggle a crop grid.
 
-**Save copy** adds a separate JPEG to Photos and, when editing inside an album, to that album. The original remains untouched. Edits use local color and lighting effects. They do not generate new scenery or upload your photos. Copies are rendered with a maximum long edge of 2048, 3072 or 4096 pixels depending on available app memory.
+Slide the ruler under the gold marker for a precise adjustment. Double-tap the ruler to return to the default. Swipe the tool cards to see more options.
+
+- **AI** uses the bundled MediaPipe model to detect up to four people. Relight brightens or darkens the detected people. Background changes color and contrast outside the detected silhouettes. If detection fails, use Adjust. The Erase brush fills small distractions from surrounding colors. It works best on plain surfaces and can blur complex textures.
+- **Crop** lets you drag a corner, move a selection, pinch to change its size or choose an aspect ratio. Flip, turn 90°, straighten, or adjust horizontal and vertical perspective. Auto estimates a horizon using strong edges in the photo.
+- **Adjust** controls exposure, brightness, contrast, highlights, shadows, saturation, temperature and sharpness.
+- **Filter** previews Golden Hour, Film, Soft Flash, Cinema and Noir on your photo. Choose a look, then set its intensity with the ruler.
+- **Watermark** adds custom text, a date, available camera metadata or the PoseGuide name. Drag on the photo to position the watermark. Date and camera options depend on the information stored with the photo.
+- **Markup** includes a pen, text, circles, rectangles and a blur brush. Choose a color and size, then draw on the photo or tap to add text. Blur is a visual effect and may leave sensitive details recognizable.
+
+**Save copy** adds a separate JPEG to Photos and, when editing inside an album, to that album. The original remains untouched. Edits use local color and lighting effects. They do not generate new scenery or upload your photos. The maximum source resolution for editing has a long edge of 2048, 3072 or 4096 pixels depending on available app memory. Cropping reduces the saved dimensions.
 
 ## Burst and Best Take
 
@@ -99,7 +108,11 @@ These Android UI tests use a simulated camera background and level readings. The
 
 <img src="docs/0.11/GalleryLight.jpg" width="230" alt="Photo gallery"> <img src="docs/0.10/AlbumList.jpg" width="230" alt="Saved albums"> <img src="docs/0.10/InsideAlbum.jpg" width="230" alt="Three photos in the Weekend test album">
 
-<img src="docs/0.11/StudioOriginal.jpg" width="230" alt="Holding the preview to see the original"> <img src="docs/0.11/Studio.jpg" width="230" alt="Golden Hour preview"> <img src="docs/0.11/AlbumStudio.jpg" width="230" alt="Editing an album photo in Studio">
+<img src="docs/1.1/Studio.jpg" width="230" alt="Crop with precise rotation"> <img src="docs/1.1/StudioAdjust.jpg" width="230" alt="Brightness adjustment"> <img src="docs/1.1/StudioFilter.jpg" width="230" alt="Golden Hour filter">
+
+<img src="docs/1.1/StudioOriginal.jpg" width="230" alt="Comparing with the original using the split-image icon"> <img src="docs/1.1/StudioWatermark.jpg" width="230" alt="Customizable watermark"> <img src="docs/1.1/StudioMarkup.jpg" width="230" alt="Markup pens and shapes">
+
+<img src="docs/1.1/StudioLandscape.jpg" width="710" alt="Landscape Studio with controls on the right">
 
 <img src="docs/0.10/Landscape.jpg" width="710" alt="Landscape toolbar and shutter">
 

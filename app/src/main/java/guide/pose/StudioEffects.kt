@@ -18,7 +18,11 @@ internal enum class Look(val title:String,val matrix:FloatArray) {
     Film("Film",floatArrayOf(
         .89f,.08f,.03f,0f,8f, .06f,.83f,.07f,0f,11f, .05f,.10f,.76f,0f,17f, 0f,0f,0f,1f,0f)),
     Soft("Soft Flash",floatArrayOf(
-        .96f,.04f,.02f,0f,9f, .02f,.96f,.02f,0f,9f, .03f,.04f,.97f,0f,11f, 0f,0f,0f,1f,0f))
+        .96f,.04f,.02f,0f,9f, .02f,.96f,.02f,0f,9f, .03f,.04f,.97f,0f,11f, 0f,0f,0f,1f,0f)),
+    Cinema("Cinema",floatArrayOf(
+        1.15f,-.04f,-.05f,0f,-10f, -.04f,1.05f,.02f,0f,0f, -.08f,.08f,.97f,0f,9f, 0f,0f,0f,1f,0f)),
+    Mono("Noir",floatArrayOf(
+        .30f,.82f,.12f,0f,-28f, .30f,.82f,.12f,0f,-28f, .30f,.82f,.12f,0f,-28f, 0f,0f,0f,1f,0f))
 }
 
 private val grain by lazy {
@@ -49,6 +53,7 @@ internal fun drawLook(canvas:Canvas,source:Bitmap,look:Look,strength:Float) {
     paint.colorFilter=null
     val longest=maxOf(width,height)
     when(look) {
+        Look.Cinema,Look.Mono -> return
         Look.Golden -> paint.shader=RadialGradient(width*.15f,height*.20f,longest*.9f,
             0x5affbb56,0x00ffb052,Shader.TileMode.CLAMP)
         Look.Film -> paint.shader=BitmapShader(grain,Shader.TileMode.REPEAT,Shader.TileMode.REPEAT).apply {
@@ -75,7 +80,7 @@ internal suspend fun loadPhoto(context:Context,uri:Uri,limit:Int):Bitmap {
     return (result.drawable as? BitmapDrawable)?.bitmap ?: error("Cannot decode photo")
 }
 
-internal suspend fun renderCopy(context:Context,uri:Uri,look:Look,strength:Float):GalleryPhoto {
+internal suspend fun renderCopy(context:Context,uri:Uri,edits:Edits,mask:Bitmap?):GalleryPhoto {
     // Leave room for the camera, decoder and a second bitmap on smaller heaps.
     val heap=Runtime.getRuntime().maxMemory()
     val limit=when {
@@ -84,9 +89,8 @@ internal suspend fun renderCopy(context:Context,uri:Uri,look:Look,strength:Float
         else -> 2048
     }
     val source=loadPhoto(context,uri,limit)
-    val output=Bitmap.createBitmap(source.width,source.height,Bitmap.Config.ARGB_8888)
+    val output=finishPhoto(source,edits,mask)
     try {
-        drawLook(Canvas(output),source,look,strength)
         val resolver=context.contentResolver
         val timestamp=System.currentTimeMillis()
         val values=photoValues(timestamp)

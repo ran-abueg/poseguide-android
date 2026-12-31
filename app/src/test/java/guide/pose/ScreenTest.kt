@@ -242,6 +242,10 @@ class ScreenTest {
         framing.toggleTip()
         framing.select(PhotoRatio.Full)
         activity.capture("LandscapeFull")
+        val photo=Uri.fromFile(File(activity.cacheDir,"sample.png"))
+        activity.setContent { PoseTheme(false) { Studio(photo,{},{}) } }
+        repeat(55) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32));Thread.sleep(24) }
+        activity.capture("StudioLandscape")
         host.pause().stop().destroy()
     }
 
@@ -331,16 +335,39 @@ class ScreenTest {
             repeat(45) { loop.idleFor(Duration.ofMillis(32));Thread.sleep(24) }
             activity.capture("Studio")
             val start=SystemClock.uptimeMillis()
-            fun touch(action:Int) {
-                val event=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,root.width*.5f,root.height*.4f,0)
+            fun touch(action:Int,x:Float=.59f,y:Float=.032f) {
+                val event=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,root.width*x,root.height*y,0)
                 event.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
                 root.dispatchTouchEvent(event)
                 event.recycle()
                 loop.idleFor(Duration.ofMillis(60))
             }
+            fun tap(x:Float,y:Float) {
+                touch(MotionEvent.ACTION_DOWN,x,y)
+                touch(MotionEvent.ACTION_UP,x,y)
+                loop.idleFor(Duration.ofMillis(360))
+            }
+            tap(.40f,.96f)
+            tap(.32f,.865f)
+            tap(.30f,.80f)
+            repeat(20) { loop.idleFor(Duration.ofMillis(32));Thread.sleep(20) }
+            activity.capture("StudioAdjust")
+            tap(.565f,.96f)
+            tap(.115f,.865f)
+            repeat(20) { loop.idleFor(Duration.ofMillis(32));Thread.sleep(20) }
+            activity.capture("StudioFilter")
             touch(MotionEvent.ACTION_DOWN)
             activity.capture("StudioOriginal")
             touch(MotionEvent.ACTION_UP)
+            tap(.76f,.96f)
+            tap(.83f,.865f)
+            activity.capture("StudioWatermark")
+            tap(.92f,.96f)
+            touch(MotionEvent.ACTION_DOWN,.25f,.42f)
+            touch(MotionEvent.ACTION_MOVE,.5f,.3f)
+            touch(MotionEvent.ACTION_MOVE,.72f,.36f)
+            touch(MotionEvent.ACTION_UP,.72f,.36f)
+            activity.capture("StudioMarkup")
             galleryGrid(activity)
         } finally {
             host.pause().stop().destroy()
@@ -419,9 +446,12 @@ class ScreenTest {
         press(.85f,60,.033f)
         waitForThumbnails()
         activity.capture("AlbumStudio")
-        press(.50f,60,.93f)
+        press(.56f,60,.96f)
+        press(.32f,60,.865f)
+        waitForThumbnails()
         activity.capture("FilmPreview")
-        press(.82f,60,.93f)
+        press(.53f,60,.865f)
+        waitForThumbnails()
         activity.capture("SoftFlashPreview")
         val copyUri=Uri.parse("content://media/external/images/media/5555")
         val output=File(activity.cacheDir,"studio-export.jpg")
@@ -447,9 +477,18 @@ class ScreenTest {
         shadowOf(activity.contentResolver).registerInputStreamSupplier(copyUri) { output.inputStream() }
         val original=File(activity.cacheDir,"grid0.jpg")
         val before=original.readBytes()
-        press(.86f,60,.033f)
+        press(.76f,60,.033f)
         waitForThumbnails()
-        check(output.exists() && original.readBytes().contentEquals(before))
+        for(attempt in 0..120) {
+            if(entries.value.first().uri==copyUri) break
+            loop.idleFor(Duration.ofMillis(40))
+            Thread.sleep(25)
+        }
+        if(!output.exists()) {
+            error("Save copy failed. ${org.robolectric.shadows.ShadowToast.getTextOfLatestToast()} " +
+                org.robolectric.shadows.ShadowLog.getLogsForTag("PoseGuide"))
+        }
+        check(original.readBytes().contentEquals(before))
         check(!output.readBytes().contentEquals(before))
         check(android.graphics.BitmapFactory.decodeFile(output.path).width==300)
         check(PhotoAlbums(activity).members["Weekend"]?.size==4)

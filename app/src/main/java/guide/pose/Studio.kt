@@ -7,16 +7,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
@@ -24,18 +21,67 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
+internal class EditorSession {
+    val history=EditHistory()
+    var panel by mutableStateOf(Panel.Crop)
+    var crop by mutableStateOf(CropTool.Rotate)
+    var smart by mutableStateOf(SmartTool.Relight)
+    var tune by mutableStateOf(Tune.Exposure)
+    var mark by mutableStateOf(BrushTool.Pen)
+    var size by mutableIntStateOf(22)
+    var repairSize by mutableIntStateOf(40)
+    var color by mutableIntStateOf(-1)
+    var grid by mutableStateOf(false)
+    var compare by mutableStateOf(false)
+    var textAt by mutableStateOf<Offset?>(null)
+    var stampDialog by mutableStateOf(false)
+    var labels by mutableStateOf(PhotoLabels(null,null))
+    var mask by mutableStateOf<Bitmap?>(null)
+    var scanning by mutableStateOf(false)
+    var scanError by mutableStateOf<String?>(null)
+    fun brushSize()=if(panel==Panel.AI) repairSize else size
+}
+
 @Composable
-private fun LookImage(source:Bitmap,look:Look,strength:Float,modifier:Modifier,crop:Boolean=false) {
-    Canvas(modifier) {
-        val x=size.width/source.width
-        val y=size.height/source.height
-        val factor=if(crop) maxOf(x,y) else minOf(x,y)
-        drawIntoCanvas { canvas ->
-            canvas.save()
-            canvas.translate((size.width-source.width*factor)/2,(size.height-source.height*factor)/2)
-            canvas.scale(factor,factor)
-            drawLook(canvas.nativeCanvas,source,look,strength)
-            canvas.restore()
+private fun EditorHeader(editor:EditorSession,saveEnabled:Boolean,saving:Boolean,close:()->Unit,save:()->Unit) {
+    val history=editor.history
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal=9.dp,vertical=5.dp),
+        verticalAlignment=Alignment.CenterVertically) {
+        StudioButton(Symbol.Back,"Back",!saving,click=close)
+        StudioButton(Symbol.Undo,"Undo",!saving && history.canUndo,click=history::undo)
+        StudioButton(Symbol.Redo,"Redo",!saving && history.canRedo,click=history::redo)
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.size(46.dp).semantics {
+            role=Role.Button
+            contentDescription="Hold to compare with original"
+            onClick { editor.compare=!editor.compare;true }
+            selected=editor.compare
+        }.pointerInput(Unit) {
+            detectTapGestures(onPress={
+                editor.compare=true
+                try { tryAwaitRelease() } finally { editor.compare=false }
+            })
+        },contentAlignment=Alignment.Center) {
+            Box(Modifier.size(41.dp).background(graphite,CircleShape),contentAlignment=Alignment.Center) {
+                Sign(Symbol.Compare,if(editor.compare) gold else Color.White,21.dp)
+            }
+        }
+        val ready=saveEnabled && !saving
+        Box(Modifier.height(46.dp).widthIn(min=74.dp).bounce(ready,onClick=save).padding(vertical=2.dp)
+            .background(if(ready) gold else graphite,CircleShape).padding(horizontal=12.dp),
+            contentAlignment=Alignment.Center) {
+            Text(if(saving) "Saving…" else "Save copy",color=if(ready) Color.Black else silver,
+                fontWeight=FontWeight.SemiBold,fontSize=13.sp,letterSpacing=(-.3).sp,maxLines=1)
+        }
+        Box {
+            StudioButton(Symbol.More,"More options",!saving) { menu=true }
+            DropdownMenu(menu,{ menu=false }) {
+                DropdownMenuItem({ Text(if(editor.grid) "Hide crop grid" else "Show crop grid") },
+                    { menu=false;editor.grid=!editor.grid;editor.panel=Panel.Crop })
+                DropdownMenuItem({ Text("Reset all edits") },{ menu=false;history.apply(Edits()) },
+                    enabled=history.value!=Edits())
+            }
         }
     }
 }
@@ -43,101 +89,112 @@ private fun LookImage(source:Bitmap,look:Look,strength:Float,modifier:Modifier,c
 @Composable
 internal fun Studio(uri:Uri,close:()->Unit,saved:(GalleryPhoto)->Unit) {
     val context=LocalContext.current
-    var photo by remember(uri) { mutableStateOf<Bitmap?>(null) }
+    val editor=remember(uri) { EditorSession() }
+    val history=editor.history
+    val edit=history.value
+    var source by remember(uri) { mutableStateOf<Bitmap?>(null) }
+    var preview by remember(uri) { mutableStateOf<Bitmap?>(null) }
     var error by remember(uri) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var look by rememberSaveable { mutableStateOf(Look.Golden) }
-    var amount by rememberSaveable { mutableFloatStateOf(.8f) }
-    var comparing by remember { mutableStateOf(false) }
+    var discard by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
-    BackHandler { if(!saving) close() }
+    fun leave() {
+        if(!saving) {
+            if(history.value.changed) discard=true else close()
+        }
+    }
+    BackHandler { leave() }
     LaunchedEffect(uri) {
-        try { photo=withContext(Dispatchers.IO) { loadPhoto(context,uri,1344) } }
-        catch(e:CancellationException) { throw e }
-        catch(_:Exception) { error=true }
+        try {
+            source=withContext(Dispatchers.IO) { loadPhoto(context,uri,1200) }
+            editor.labels=withContext(Dispatchers.IO) { readLabels(context,uri) }
+        } catch(e:CancellationException) { throw e }
+        catch(_:Exception) { if(source==null) error=true }
+    }
+    val input=source
+    // Sequential rendering drops intermediate ruler positions without queuing bitmaps.
+    LaunchedEffect(input) {
+        if(input!=null) snapshotFlow { history.value.tone() to editor.mask }.collect { (settings,mask) ->
+            val result=withContext(Dispatchers.Default) { tonePhoto(input,settings,mask) }
+            if(settings==history.value.tone()) preview=result
+        }
+    }
+    LaunchedEffect(editor.panel,input) {
+        if(editor.panel==Panel.AI && input!=null && editor.mask==null) {
+            editor.scanning=true
+            editor.scanError=null
+            try {
+                editor.mask=withContext(Dispatchers.Default) { detectPeople(context,input) }
+                if(editor.mask==null) editor.scanError="No person detected"
+            } catch(e:CancellationException) { throw e }
+            catch(_:LinkageError) { editor.scanError="Detection unavailable" }
+            catch(_:Exception) { editor.scanError="Detection unavailable" }
+            finally { editor.scanning=false }
+        }
     }
     fun save() {
-        if(saving) return
+        // Capture one immutable snapshot at the instant the save button is tapped.
+        val snapshot=history.value
+        if(saving || source==null || !snapshot.changed) return
         saving=true
-        val effect=look
-        val intensity=amount
+        val mask=editor.mask
         scope.launch {
             try {
-                val copy=withContext(Dispatchers.IO) { renderCopy(context,uri,effect,intensity) }
+                val copy=withContext(Dispatchers.IO) { renderCopy(context,uri,snapshot,mask) }
                 saved(copy)
                 Toast.makeText(context,"Copy saved",Toast.LENGTH_SHORT).show()
             } catch(e:CancellationException) { throw e }
-            catch(_:Exception) {
+            catch(_:OutOfMemoryError) { Toast.makeText(context,"Not enough memory to save a copy",Toast.LENGTH_LONG).show() }
+            catch(e:Exception) {
+                android.util.Log.e("PoseGuide","Studio export failed (${e.javaClass.simpleName})")
                 Toast.makeText(context,"Couldn’t save a copy. Check storage.",Toast.LENGTH_LONG).show()
-            } finally { saving=false }
+            }
+            finally { saving=false }
         }
     }
-    val original=photo
-    Column(Modifier.fillMaxSize().background(colors.background)) {
-        Row(Modifier.padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
-            RoundButton(close,dark=false,enabled=!saving) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft,"Back",tint=colors.onSurface)
-            }
-            Text("Studio",Modifier.weight(1f).padding(start=8.dp),color=colors.onSurface,
-                fontWeight=FontWeight.Bold,fontSize=22.sp,letterSpacing=(-.6).sp)
-            Button(::save,enabled=!saving && photo!=null && amount>0f,
-                colors=ButtonDefaults.buttonColors(contentColor=colors.background)) {
-                Text(if(saving) "Saving…" else "Save copy")
-            }
-        }
-        if(original==null) {
-            Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-                if(error) Text("Photo unavailable",color=colors.onSurface) else CircularProgressIndicator()
-            }
-            return@Column
-        }
-        @Composable fun preview(modifier:Modifier) {
-            Box(modifier.background(Color.Black).pointerInput(uri) {
-                detectTapGestures(onPress={
-                    comparing=true
-                    try { tryAwaitRelease() } finally { comparing=false }
-                })
-            }.semantics { contentDescription="Hold to compare with original" },contentAlignment=Alignment.Center) {
-                LookImage(original,look,if(comparing) 0f else amount,Modifier.fillMaxSize())
-                Text(if(comparing) "Original" else "Hold to compare",Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom=12.dp).background(Color.Black.copy(.64f),CircleShape)
-                    .padding(horizontal=13.dp,vertical=6.dp),color=Color.White,fontSize=12.sp)
-            }
-        }
-        @Composable fun adjustments(modifier:Modifier) {
-            Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal=18.dp,vertical=14.dp)) {
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    Text("Intensity",Modifier.weight(1f),fontWeight=FontWeight.SemiBold,color=colors.onSurface)
-                    Text("${(amount*100).toInt()}%",fontWeight=FontWeight.Medium,color=colors.primary)
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Column(Modifier.fillMaxSize()) {
+            EditorHeader(editor,input!=null && edit.changed,saving,::leave,::save)
+            if(input==null) {
+                Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+                    if(error) Text("Photo unavailable",color=Color.White) else CircularProgressIndicator(color=gold)
                 }
-                Slider(amount,{ amount=it },enabled=!saving,modifier=Modifier.semantics { contentDescription="Intensity" })
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    for(effect in Look.entries) {
-                        val active=effect==look
-                        val shape=RoundedCornerShape(16.dp)
-                        Column(Modifier.weight(1f).bounce(!saving,shape) { look=effect }
-                            .semantics { selected=active },horizontalAlignment=Alignment.CenterHorizontally) {
-                            LookImage(original,effect,1f,Modifier.fillMaxWidth().height(68.dp)
-                                .border(2.dp,if(active) colors.primary else Color.Transparent,shape)
-                                .padding(4.dp).clip(RoundedCornerShape(12.dp)),crop=true)
-                            Text(effect.title,Modifier.padding(vertical=4.dp),fontSize=12.sp,
-                                fontWeight=if(active) FontWeight.Bold else FontWeight.Medium,letterSpacing=(-.25).sp,
-                                color=if(active) colors.primary else colors.onSurfaceVariant)
+            } else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                if(maxWidth>maxHeight && maxWidth>=580.dp) {
+                    Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
+                        StudioPreview(editor,preview ?: input,input,Modifier.weight(1f).fillMaxHeight().padding(8.dp))
+                        Box(Modifier.width(minOf(this@BoxWithConstraints.maxWidth*.5f,416.dp)).verticalScroll(rememberScrollState())) {
+                            StudioControls(editor,input)
                         }
+                    }
+                } else Column(Modifier.fillMaxSize()) {
+                    StudioPreview(editor,preview ?: input,input,Modifier.weight(1f).fillMaxWidth().padding(10.dp))
+                    Box(Modifier.heightIn(max=this@BoxWithConstraints.maxHeight*.57f).verticalScroll(rememberScrollState())) {
+                        StudioControls(editor,input)
                     }
                 }
             }
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            if(maxWidth>maxHeight && maxWidth>=560.dp) {
-                Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
-                    preview(Modifier.weight(1f).fillMaxHeight())
-                    adjustments(Modifier.width(minOf(this@BoxWithConstraints.maxWidth*.49f,380.dp)))
-                }
-            } else Column(Modifier.fillMaxSize()) {
-                preview(Modifier.fillMaxWidth().weight(1f))
-                adjustments(Modifier.fillMaxWidth().heightIn(max=this@BoxWithConstraints.maxHeight*.46f))
-            }
-        }
+        if(saving) Box(Modifier.matchParentSize().background(Color.Black.copy(.42f))
+            .pointerInput(Unit) { awaitPointerEventScope { while(true) awaitPointerEvent().changes.forEach { it.consume() } } },
+            contentAlignment=Alignment.Center) { CircularProgressIndicator(color=gold) }
+    }
+    if(discard) AlertDialog(onDismissRequest={discard=false},title={Text("Discard edits?")},
+        text={Text("Your original photo will stay unchanged.")},
+        confirmButton={TextButton(close) {Text("Discard")}},
+        dismissButton={TextButton({discard=false}) {Text("Keep editing")}})
+    if(editor.textAt!=null || editor.stampDialog) {
+        val position=editor.textAt
+        fun dismiss() { editor.textAt=null;editor.stampDialog=false }
+        var text by remember { mutableStateOf(if(position==null) edit.watermark?.label.orEmpty() else "") }
+        AlertDialog(onDismissRequest=::dismiss,title={Text(if(position==null) "Custom watermark" else "Add text")},
+            text={ OutlinedTextField(text,{text=it.take(90)},singleLine=true,label={Text("Text")}) },
+            confirmButton={TextButton({
+                if(position==null) history.apply(edit.copy(watermark=Stamp(text.trim(),color=editor.color)))
+                else history.apply(edit.copy(stamps=edit.stamps+
+                    Mark(BrushTool.Text,listOf(position),editor.color,editor.size,text.trim())))
+                dismiss()
+            },enabled=text.isNotBlank()) {Text("Add")}},
+            dismissButton={ TextButton(::dismiss) { Text("Cancel") } })
     }
 }
